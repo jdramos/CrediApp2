@@ -17,6 +17,7 @@ import { summarizeSchedule } from "../utils/loanSimulation";
 import { money, formatAmountInput } from "../utils/format";
 import { todayISO } from "../utils/date";
 import { mapServerErrors, normalizeCedula, ageFromBirth, birthFromCedula } from "../utils/customerForm";
+import { currentCountry } from "../utils/countryProfile";
 import {
   EMPTY_SHEET, HOUSING_OPTIONS, SHEET_LABELS, validateSheet, customerBodyFromSheet, loanPrefillFromSheet, missingCustomFields,
   YEARS_LIVING_KEY, HOUSING_KEY, EXPERIENCE_KEY,
@@ -96,12 +97,14 @@ export default function ClientRequestSheetScreen({ navigation }) {
         getCustomFieldsForm(session.token, "CUSTOMER").catch(() => null),
         getLoanProducts(session.token).catch(() => null),
       ]);
-      const nicaragua = (countries || []).find((c) => /nicaragua/i.test(c.label));
+      // País de la empresa (Nicaragua u Honduras) por su código ISO o su nombre.
+      const country = currentCountry();
+      const home = (countries || []).find((c) => (c.iso_code && c.iso_code === country.iso3) || new RegExp(country.name, "i").test(c.label));
       setCat({
         genres: genres || [],
         marital: marital || [],
         businessTypes: businessTypes || [],
-        countryId: nicaragua?.id ?? null,
+        countryId: home?.id ?? null,
         frequencies: (frequencies || []).filter((f) => !HIDDEN_FREQUENCIES.includes(f.tag)),
         products: products?.data || [],
       });

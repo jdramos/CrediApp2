@@ -13,6 +13,7 @@ import { flushQueue } from "../offline/syncManager";
 import { isConnected } from "../offline/network";
 import { confirmAction } from "../utils/confirm";
 import { setNoticeReporter } from "../utils/contact";
+import { setCurrentCountry } from "../utils/countryProfile";
 import { reportPaymentNotice } from "../api/paymentNoticeApi";
 import { flushCrashReports } from "../utils/crashLog";
 import { GALLERY_PERMISSION, setGalleryAllowed } from "../utils/imagePicker";
@@ -67,6 +68,12 @@ export function SessionProvider({ children }) {
         : null,
     );
   }, []);
+  // País de la empresa (moneda, prefijo telefónico, documento): lo usan las
+  // funciones que no reciben la sesión. Sesiones guardadas sin país: Nicaragua.
+  useEffect(() => {
+    setCurrentCountry(session?.tenant);
+  }, [session?.tenant]);
+
   // Los avisos manuales por SMS/WhatsApp (utils/contact.js) se reportan a la oficina
   // con el token de la sesión actual, sin esperar la respuesta ni estorbar el envío.
   useEffect(() => {

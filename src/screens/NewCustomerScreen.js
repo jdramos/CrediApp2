@@ -3,6 +3,7 @@ import { View, StyleSheet, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text, TextInput, Button, ActivityIndicator, HelperText, Chip } from "react-native-paper";
 import { SessionContext } from "../auth/SessionContext";
+import { getCountryProfile } from "../utils/countryProfile";
 import { createCustomer, scanIdCard, getCustomer, updateCustomer } from "../api/customerApi";
 import { getCustomFieldsForm } from "../api/loanFormApi";
 import CustomFieldInputs from "../components/CustomFieldInputs";
@@ -74,6 +75,8 @@ const styles = StyleSheet.create({
 // mismos pasos y campos que la web, sin borrador ni lectura de cédula ni cola sin señal, y guarda con PUT.
 export default function NewCustomerScreen({ navigation, route }) {
   const { session } = useContext(SessionContext);
+  // Documento principal del país de la empresa (cédula o DNI).
+  const country = useMemo(() => getCountryProfile(session?.tenant), [session?.tenant]);
   const { refreshPendingCount } = useSync();
   const editId = route?.params?.customerId ?? null;
   const editing = editId != null;
@@ -734,11 +737,13 @@ export default function NewCustomerScreen({ navigation, route }) {
               onChangeText: onIdentification,
               autoCapitalize: "characters",
               autoCorrect: false,
-              maxLength: Number(form.identity_type) === CEDULA_TYPE_ID ? 14 : 30,
+              maxLength: Number(form.identity_type) === CEDULA_TYPE_ID ? (country.code === "NI" ? 14 : country.idDocument.maxLength) : 30,
             })}
             {Number(form.identity_type) === CEDULA_TYPE_ID && (
               <HelperText type="info" visible>
-                Cédula de 14 caracteres, sin guiones (p. ej. 0011501900002A). La fecha de nacimiento se toma de ella.
+                {country.code === "NI"
+                  ? "Cédula de 14 caracteres, sin guiones (p. ej. 0011501900002A). La fecha de nacimiento se toma de ella."
+                  : `${country.idDocument.label} de 13 dígitos (p. ej. ${country.idDocument.example}).`}
               </HelperText>
             )}
             {dateField("identity_issue_date", "Fecha de emisión", onIssueDate)}

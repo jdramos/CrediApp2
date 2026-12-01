@@ -2,10 +2,10 @@ import { Alert, Linking, Platform } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { money } from "./format";
 import { shareImage } from "./shareImage";
+// Código del país de la empresa para los números locales (Nicaragua 505,
+// Honduras 504): WhatsApp necesita el número internacional sin "+".
+import { currentCountry } from "./countryProfile";
 
-// País por defecto para los números de 8 dígitos (Nicaragua). WhatsApp necesita
-// el número en formato internacional sin "+".
-const DEFAULT_COUNTRY_CODE = "505";
 
 // Cada aviso manual (SMS o WhatsApp) que el cobrador manda desde la app se reporta
 // a la oficina para detectar fraude (SessionContext registra el reporte con el
@@ -97,7 +97,8 @@ export async function openSms(phone, body, meta) {
 export async function openWhatsApp(phone, body, meta) {
   let digits = String(phone || "").replace(/\D/g, "");
   if (!digits) return noPhone();
-  if (digits.length === 8) digits = `${DEFAULT_COUNTRY_CODE}${digits}`;
+  const { prefix, digits: localLength } = currentCountry().phone;
+  if (digits.length === localLength) digits = `${prefix}${digits}`;
   try {
     await Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent(body)}`);
     reportManualNotice("MANUAL_WHATSAPP", digits, body, meta);

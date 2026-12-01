@@ -6,7 +6,9 @@
 // validateCustomerPayload.js) y las de la web (CustomerGeneralInfoTab /
 // CustomerBusinessTab / CustomerReferencesTab). El servidor es quien manda:
 // vuelve a validar todo y lo que rechace se muestra tal cual.
-import { cedulaError, parseCedula } from "./nicaraguanId";
+import { parseCedula } from "./nicaraguanId";
+import { idDocumentError } from "./nationalId";
+import { currentCountry } from "./countryProfile";
 
 export const STEPS = [
   { key: "personal", title: "Datos personales" },
@@ -226,7 +228,9 @@ export function ageFromBirth(iso, today = new Date()) {
 
 // Fecha de nacimiento que lleva la cédula (ddmmaa). El siglo no viene en la
 // cédula: igual que la web, 00-30 es 20aa y el resto 19aa.
+// El DNI hondureño no trae la fecha de nacimiento: ahí siempre "".
 export function birthFromCedula(cedula) {
+  if (!currentCountry().idDocument.hasBirthDate) return "";
   const parts = parseCedula(cedula);
   if (!parts) return "";
   const year = parts.yy + (parts.yy <= 30 ? 2000 : 1900);
@@ -290,10 +294,11 @@ export function validateForm(form, opts = {}, onlyStep = null) {
     errors.email = "Correo electrónico no válido";
   }
 
-  // Cédula: formato, fecha y que coincida con la de nacimiento.
+  // Documento del país de la empresa (utils/nationalId.js). Cédula: formato,
+  // fecha y que coincida con la de nacimiento. DNI hondureño: 13 dígitos.
   if (inScope("identification") && !errors.identification && Number(form.identity_type) === CEDULA_TYPE_ID && !isEmpty(form.identification)) {
     const birth = isValidISODate(form.birth_date) ? form.birth_date : null;
-    const message = cedulaError(form.identification, birth);
+    const message = idDocumentError(currentCountry().code, form.identification, birth);
     if (message) errors.identification = message;
   }
 
