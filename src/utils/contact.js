@@ -5,6 +5,7 @@ import { shareImage } from "./shareImage";
 // Código del país de la empresa para los números locales (Nicaragua 505,
 // Honduras 504): WhatsApp necesita el número internacional sin "+".
 import { currentCountry } from "./countryProfile";
+import { localSymbol } from "./countryProfile";
 
 
 // Cada aviso manual (SMS o WhatsApp) que el cobrador manda desde la app se reporta
@@ -52,7 +53,7 @@ export function buildPaymentMessage({ tenantName, amount, date, loanLabel, princ
   const parts = [
     `${tenantName || "CrediMaster"}: recibimos su pago de ${money(amount)} el ${date} al crédito #${loanLabel}${receiptNumber ? ` (recibo ${receiptNumber})` : ""}.`,
   ];
-  if (usd) parts.push(`Lo recibimos en dólares: US$ ${Number(usd.foreign_amount).toFixed(2)} al tipo de cambio de compra C$ ${Number(usd.fx_rate).toFixed(2)}.`);
+  if (usd) parts.push(`Lo recibimos en dólares: US$ ${Number(usd.foreign_amount).toFixed(2)} al tipo de cambio de compra ${localSymbol()} ${Number(usd.fx_rate).toFixed(2)}.`);
   // Solo el total pagado y el nuevo saldo, sin detalle de capital, interés ni cuotas.
   if (principalAfter != null) parts.push(`Nuevo ${String(balanceLabel).toLowerCase()}: ${money(principalAfter)}.`);
   parts.push("¡Gracias!");

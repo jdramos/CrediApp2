@@ -11,6 +11,7 @@ import {
   getPairedDevices as nativePairedDevices,
   sendBytes,
 } from "../../modules/credimaster-printer";
+import { localSymbol } from "./countryProfile";
 
 // Impresión térmica por Bluetooth (ESC/POS, 58 mm).
 //
@@ -316,7 +317,7 @@ export function buildPaymentReceiptLines({
   }
   if (usd) {
     lines.push(`Recibido: US$ ${Number(usd.foreign_amount).toFixed(2)}`);
-    lines.push(`TC de compra: C$ ${Number(usd.fx_rate).toFixed(2)}`);
+    lines.push(`TC de compra: ${localSymbol()} ${Number(usd.fx_rate).toFixed(2)}`);
   }
   (breakdownRows || []).forEach((r) => lines.push(twoCol(r.label, money(r.value))));
   if (!flat && principalBalanceBefore != null) {

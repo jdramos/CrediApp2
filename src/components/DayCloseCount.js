@@ -12,6 +12,7 @@ import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import KeyboardAwareScroll from "./KeyboardAwareScroll";
 import useKeyboardModalStyle from "./useKeyboardModalStyle";
+import { localSymbol, localCurrencyName } from "../utils/countryProfile";
 
 const TOLERANCE = 0.005;
 const fxText = (n) => Number(n).toFixed(2);
@@ -192,7 +193,7 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
     <View style={styles.card}>
       <Text variant="titleMedium" style={styles.title}>Arqueo del día</Text>
       <View style={styles.row}>
-        <Text style={styles.label}>Efectivo cobrado (C$)</Text>
+        <Text style={styles.label}>Efectivo cobrado ({localSymbol()})</Text>
         <Text style={styles.value}>{money(expectedNio)}</Text>
       </View>
       {expectedUsd > 0 && (
@@ -222,7 +223,7 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
             )}
             {close.usd_applied > 0 && (
               <Text style={styles.muted}>
-                {usd(close.usd_applied)} cubrieron {money(close.usd_applied_nio)} al tipo de cambio de compra C$ {fxText(close.fx_rate)}
+                {usd(close.usd_applied)} cubrieron {money(close.usd_applied_nio)} al tipo de cambio de compra {localSymbol()} {fxText(close.fx_rate)}
               </Text>
             )}
             {!!close.review_notes && <Text style={styles.muted}>Nota de la oficina: {close.review_notes}</Text>}
@@ -280,7 +281,7 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
 
             <View style={styles.summary}>
               <View style={styles.row}>
-                <Text style={styles.label}>Debés tener (C$)</Text>
+                <Text style={styles.label}>Debés tener ({localSymbol()})</Text>
                 <Text style={styles.value}>{money(expectedNio)}</Text>
               </View>
               {expectedUsd > 0 && (
@@ -291,9 +292,9 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
               )}
             </View>
 
-            <Text style={styles.section}>Córdobas (C$)</Text>
+            <Text style={styles.section}>{localCurrencyName()} ({localSymbol()})</Text>
             <DenominationCounter
-              symbol="C$"
+              symbol={`${localSymbol()}`}
               denominations={cashCount.denominations.NIO}
               counts={counts.NIO}
               onChange={(next) => setCounts((c) => ({ ...c, NIO: next }))}
@@ -311,7 +312,7 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
               </>
             ) : (
               <Button compact icon="currency-usd" onPress={() => setShowUsd(true)} style={{ alignSelf: "flex-start", marginTop: SPACING.sm }}>
-                Tengo dólares (cubren córdobas)
+                Tengo dólares (cubren {localCurrencyName().toLowerCase()})
               </Button>
             )}
 
@@ -332,7 +333,7 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
                 </Text>
                 <TextInput
                   mode="outlined"
-                  label="Monto depositado (C$)"
+                  label={`Monto depositado (${localSymbol()})`}
                   value={depositNioText}
                   onChangeText={setDepositNioText}
                   keyboardType="decimal-pad"
@@ -362,19 +363,19 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
                   {slip ? "Cambiar foto de la minuta" : "Foto de la minuta"}
                 </Button>
                 {depositInvalid && <Text style={{ color: COLORS.danger }}>Revisá los montos del depósito (solo números, hasta 2 decimales).</Text>}
-                {depositEmpty && <Text style={{ color: COLORS.danger }}>Escribí cuánto depositaste, en córdobas o en dólares.</Text>}
+                {depositEmpty && <Text style={{ color: COLORS.danger }}>Escribí cuánto depositaste, en {localCurrencyName().toLowerCase()} o en dólares.</Text>}
                 {depositNoSlip && <Text style={{ color: COLORS.danger }}>Falta la foto de la minuta del depósito.</Text>}
               </View>
             )}
 
             <View style={styles.summary}>
               <View style={styles.row}>
-                <Text style={styles.label}>Contado (C$)</Text>
+                <Text style={styles.label}>Contado ({localSymbol()})</Text>
                 <Text style={styles.value}>{money(countedNio)}</Text>
               </View>
               {hasDeposit && depositNio > 0 && (
                 <View style={styles.row}>
-                  <Text style={styles.label}>Depositado (C$)</Text>
+                  <Text style={styles.label}>Depositado ({localSymbol()})</Text>
                   <Text style={styles.value}>{money(depositNio)}</Text>
                 </View>
               )}
@@ -392,7 +393,7 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
                   <Text style={styles.value}>{money(calc.usdAppliedNio)}</Text>
                 </View>
               )}
-              <DiffLine label="Resultado C$" diff={diffNio} fmt={money} />
+              <DiffLine label={`Resultado ${localSymbol()}`} diff={diffNio} fmt={money} />
               {withUsd && (
                 <>
                   <View style={styles.row}>
@@ -407,8 +408,8 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
             {withUsd && (
               <Text style={[styles.muted, { marginTop: SPACING.sm }]}>
                 {fxRate
-                  ? `Los dólares que te sobren (contados o depositados) cubren córdobas al tipo de cambio de compra de la empresa: C$ ${fxText(fxRate)}.`
-                  : "La oficina todavía no registró el tipo de cambio de compra de este día: los dólares no pueden cubrir córdobas."}
+                  ? `Los dólares que te sobren (contados o depositados) cubren ${localCurrencyName().toLowerCase()} al tipo de cambio de compra de la empresa: ${localSymbol()} ${fxText(fxRate)}.`
+                  : `La oficina todavía no registró el tipo de cambio de compra de este día: los dólares no pueden cubrir ${localCurrencyName().toLowerCase()}.`}
               </Text>
             )}
 

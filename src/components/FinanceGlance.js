@@ -8,6 +8,7 @@ import { getPortfolioSummary, getPortfolioByMonth } from "../api/financeApi";
 import { money } from "../utils/format";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
+import { localSymbol } from "../utils/countryProfile";
 
 // Umbrales del semáforo de mora (vencida / cartera total), en %: hasta MORA_OK
 // verde, hasta MORA_ALERT ámbar y por encima rojo. Referencia de gestión, no una
@@ -36,7 +37,7 @@ const styles = StyleSheet.create({
 
 const compact = (n) => {
   const v = Number(n) || 0;
-  return Math.abs(v) >= 1e6 ? `C$${(v / 1e6).toFixed(2)} M` : money(v);
+  return Math.abs(v) >= 1e6 ? `${localSymbol()}${(v / 1e6).toFixed(2)} M` : money(v);
 };
 
 // Resumen de la cartera para el Inicio, con semáforo de mora y el cambio contra el

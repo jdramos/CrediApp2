@@ -1,4 +1,5 @@
 import { toNumber } from "./format";
+import { localSymbol } from "./countryProfile";
 
 const n = (v) => Number(v) || 0;
 
@@ -31,8 +32,8 @@ export function summarizeSchedule(table) {
 export function policyWarnings(policies, { amount, term, rate }) {
   const p = (key) => (policies?.[key] != null && policies[key] !== "" ? Number(policies[key]) : null);
   const out = [];
-  if (p("max_amount") && amount > p("max_amount")) out.push(`El monto excede el máximo permitido: C$${p("max_amount")}`);
-  if (p("min_amount") && amount < p("min_amount")) out.push(`El monto es menor al mínimo permitido: C$${p("min_amount")}`);
+  if (p("max_amount") && amount > p("max_amount")) out.push(`El monto excede el máximo permitido: ${localSymbol()}${p("max_amount")}`);
+  if (p("min_amount") && amount < p("min_amount")) out.push(`El monto es menor al mínimo permitido: ${localSymbol()}${p("min_amount")}`);
   if (p("max_term_months") && term > p("max_term_months")) out.push(`El plazo excede el máximo permitido: ${p("max_term_months")} meses`);
   if (p("min_term_months") && term < p("min_term_months")) out.push(`El plazo es menor al mínimo permitido: ${p("min_term_months")} meses`);
   if (p("max_interest_rate") && rate * 12 > p("max_interest_rate")) out.push(`La tasa anual excede lo permitido: ${p("max_interest_rate")}%`);

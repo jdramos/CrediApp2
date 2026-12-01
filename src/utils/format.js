@@ -1,6 +1,12 @@
+import { currentCountry } from "./countryProfile";
+
+// Moneda local de la empresa de la sesión (utils/countryProfile.js). Nicaragua
+// sigue con el formato de siempre ("C$1,234.50"); otro país: "L 1,234.50".
 export function money(n) {
   const x = Number(n ?? 0);
-  return x.toLocaleString("es-NI", { style: "currency", currency: "NIO" });
+  const country = currentCountry();
+  if (country.code === "NI") return x.toLocaleString("es-NI", { style: "currency", currency: "NIO" });
+  return `${country.currency.symbol} ${x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function toNumber(v) {

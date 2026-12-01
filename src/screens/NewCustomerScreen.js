@@ -32,6 +32,7 @@ import {
 } from "../utils/customerForm";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
+import { localSymbol } from "../utils/countryProfile";
 
 // Sección de los campos personalizados (los define cada empresa en la web) -> paso del formulario.
 const CUSTOM_SECTION_STEP = { general: 0, economic: 2, references: 3, additional: 4 };
@@ -806,16 +807,16 @@ export default function NewCustomerScreen({ navigation, route }) {
                 {pick("business_type_id", "Tipo de negocio", cat.businessTypes)}
                 {text("business_address", "Dirección del negocio", { multiline: true })}
                 {text("business_telephone", "Teléfono del negocio", { keyboardType: "phone-pad" })}
-                {text("business_inventory", "Inventario (C$)", { keyboardType: "decimal-pad" })}
-                {text("business_receivables", "Cuentas por cobrar (C$)", { keyboardType: "decimal-pad" })}
-                {text("business_monthly_income", "Ingresos mensuales del negocio (C$)", { keyboardType: "decimal-pad" })}
+                {text("business_inventory", `Inventario (${localSymbol()})`, { keyboardType: "decimal-pad" })}
+                {text("business_receivables", `Cuentas por cobrar (${localSymbol()})`, { keyboardType: "decimal-pad" })}
+                {text("business_monthly_income", `Ingresos mensuales del negocio (${localSymbol()})`, { keyboardType: "decimal-pad" })}
                 <Text style={styles.group}>Permisos y licencias (opcional)</Text>
                 {text("business_license_entity", "Entidad emisora")}
                 {dateField("business_license_issued", "Fecha de emisión")}
                 {dateField("business_license_expiry", "Fecha de vencimiento")}
               </>
             ))}
-            {form.economic_activity != null && text("other_incomes", "Otros ingresos mensuales (C$)", { keyboardType: "decimal-pad" })}
+            {form.economic_activity != null && text("other_incomes", `Otros ingresos mensuales (${localSymbol()})`, { keyboardType: "decimal-pad" })}
           </View>
           {customSection("economic")}
           </View>
@@ -833,7 +834,7 @@ export default function NewCustomerScreen({ navigation, route }) {
                 <Text style={styles.group}>Trabajo del cónyuge</Text>
                 {text("spouse_job_company", "Empresa donde labora")}
                 {text("spouse_job_telephone", "Teléfono del trabajo", { keyboardType: "phone-pad" })}
-                {text("spouse_job_salary", "Salario mensual (C$)", { keyboardType: "decimal-pad" })}
+                {text("spouse_job_salary", `Salario mensual (${localSymbol()})`, { keyboardType: "decimal-pad" })}
               </View>
             )}
             <View style={styles.card}>

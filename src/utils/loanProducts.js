@@ -1,3 +1,4 @@
+import { localSymbol } from "./countryProfile";
 // Productos financieros en la solicitud de crédito (Configuración → Productos financieros de la web).
 // Espejo de credimaster-frontend/src/components/loanProducts/loanProductLimits.js: avisa mientras se escribe;
 // el servidor es quien decide (api/loanProducts/loanProductRules.js). Tasas en % MENSUAL.
@@ -37,8 +38,8 @@ export function productViolations(product, loan = {}) {
 
   const amount = num(loan.amount);
   if (amount !== null) {
-    if (num(product.min_amount) !== null && amount < Number(product.min_amount)) add("amount", `El monto es menor al mínimo del ${label}: C$ ${fmt(product.min_amount)}.`);
-    if (num(product.max_amount) !== null && amount > Number(product.max_amount)) add("amount", `El monto excede el máximo del ${label}: C$ ${fmt(product.max_amount)}.`);
+    if (num(product.min_amount) !== null && amount < Number(product.min_amount)) add("amount", `El monto es menor al mínimo del ${label}: ${localSymbol()} ${fmt(product.min_amount)}.`);
+    if (num(product.max_amount) !== null && amount > Number(product.max_amount)) add("amount", `El monto excede el máximo del ${label}: ${localSymbol()} ${fmt(product.max_amount)}.`);
   }
 
   const term = num(loan.term);

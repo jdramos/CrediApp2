@@ -14,6 +14,7 @@ import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
 import useKeyboardModalStyle from "../components/useKeyboardModalStyle";
+import { localSymbol } from "../utils/countryProfile";
 
 // Traspaso de efectivo de un cobrador a un desembolsador: el desembolsador
 // solicita, el cobrador transfiere y el desembolsador confirma que lo recibió.
@@ -295,7 +296,7 @@ export default function CashHandoffsScreen() {
                   ))}
                   {!collectors.length && !modalError && <Text style={styles.muted}>No hay cobradores a quienes pedirles.</Text>}
                 </View>
-                <TextInput mode="outlined" label="Monto (C$)" value={amountText} keyboardType="decimal-pad"
+                <TextInput mode="outlined" label={`Monto (${localSymbol()})`} value={amountText} keyboardType="decimal-pad"
                   onChangeText={(t) => setAmountText(formatAmountInput(t))}
                   style={{ backgroundColor: COLORS.card, marginTop: SPACING.md }} outlineStyle={{ borderRadius: RADIUS.md }} />
                 <TextInput mode="outlined" label="Nota (opcional)" value={notes} onChangeText={setNotes} multiline
@@ -314,7 +315,7 @@ export default function CashHandoffsScreen() {
                 <Text style={{ color: COLORS.muted, marginTop: 2 }}>
                   {active?.requester_name} te pidió {money(active?.amount_requested)}. Entregale el efectivo y confirmalo acá.
                 </Text>
-                <TextInput mode="outlined" label="Monto que le entregás (C$)" value={amountText} keyboardType="decimal-pad"
+                <TextInput mode="outlined" label={`Monto que le entregás (${localSymbol()})`} value={amountText} keyboardType="decimal-pad"
                   onChangeText={(t) => setAmountText(formatAmountInput(t))}
                   style={{ backgroundColor: COLORS.card, marginTop: SPACING.md }} outlineStyle={{ borderRadius: RADIUS.md }} />
                 <Text style={styles.muted}>Podés entregar menos de lo pedido, no más.</Text>

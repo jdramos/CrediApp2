@@ -4,6 +4,7 @@ import { Text } from "react-native-paper";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { buildCuotaLines, buildPaymentLines, compactTotals, fmtAmount, fmtDMY, fmtDMYShort, moraSummary, officerLabel } from "../utils/compactStatement";
+import { localSymbol } from "../utils/countryProfile";
 
 // Estado de cuenta "solo totales" (política estado_cuenta_solo_totales de la empresa): el formato del sistema
 // anterior. Cuotas a la izquierda y pagos a la derecha, cada pago por su TOTAL (sin repartir por cuota ni en
@@ -87,7 +88,7 @@ export default function CompactStatementCard({ statement }) {
             </View>
             <View style={styles.moraRow}>
               <Text style={{ color: COLORS.text }}>Monto en mora</Text>
-              <Text style={{ color: COLORS.danger, fontWeight: "900", fontSize: 15 }}>C$ {fmtAmount(mora.amount)}</Text>
+              <Text style={{ color: COLORS.danger, fontWeight: "900", fontSize: 15 }}>{localSymbol()} {fmtAmount(mora.amount)}</Text>
             </View>
             {!!mora.since && <Text style={{ color: COLORS.muted, fontSize: 11, marginTop: 2 }}>Desde el {fmtDMY(mora.since)}</Text>}
           </>
@@ -139,7 +140,7 @@ export default function CompactStatementCard({ statement }) {
       </View>
       <View style={styles.balance}>
         <Text style={{ color: COLORS.text, fontWeight: "900" }}>SALDO TOTAL</Text>
-        <Text style={{ color: COLORS.primary, fontWeight: "900", fontSize: 18 }}>C$ {fmtAmount(totals.balance)}</Text>
+        <Text style={{ color: COLORS.primary, fontWeight: "900", fontSize: 18 }}>{localSymbol()} {fmtAmount(totals.balance)}</Text>
       </View>
     </View>
   );

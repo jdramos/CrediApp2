@@ -24,6 +24,7 @@ import {
 } from "../utils/clientRequestSheet";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
+import { localSymbol } from "../utils/countryProfile";
 
 // «Solicitud de crédito nuevo» (hoja de JELDER): datos personales, del negocio y del préstamo de un cliente que todavía no
 // existe, en una sola pantalla y en el orden de la hoja de papel. Al enviar se guarda al cliente como prospecto (solo queda
@@ -333,19 +334,19 @@ export default function ClientRequestSheetScreen({ navigation }) {
           <Text style={styles.section}>DATOS DEL NEGOCIO</Text>
           {pick("business_type_id", cat.businessTypes)}
           {text("experience", { label: "Experiencia (años) *", ...numeric })}
-          {text("other_incomes", { label: "Otros ingresos C$ *", ...numeric })}
+          {text("other_incomes", { label: `Otros ingresos ${localSymbol()} *`, ...numeric })}
           <View style={styles.row}>
             <View style={styles.half}>{text("credit_sales", { label: "Vta. Crédito (%) *", ...numeric })}</View>
             <View style={styles.half}>{text("cash_sales", { label: "Contado (%) *", ...numeric })}</View>
           </View>
-          {text("business_inventory", { label: "Inventario C$ *", ...numeric })}
-          {text("cash_amount", { label: "Efectivo C$ *", ...numeric })}
-          {text("business_receivables", { label: "Cuentas por cobrar C$ *", ...numeric })}
+          {text("business_inventory", { label: `Inventario ${localSymbol()} *`, ...numeric })}
+          {text("cash_amount", { label: `Efectivo ${localSymbol()} *`, ...numeric })}
+          {text("business_receivables", { label: `Cuentas por cobrar ${localSymbol()} *`, ...numeric })}
         </View>
 
         <View style={styles.card}>
           <Text style={styles.section}>DATOS DEL PRÉSTAMO</Text>
-          {text("amount", { label: "Monto solicitado C$ *", ...numeric })}
+          {text("amount", { label: `Monto solicitado ${localSymbol()} *`, ...numeric })}
           {text("term", { label: "Plazo solicitado (meses) *", ...numeric })}
           {pick("frequencyId", cat.frequencies.map((f) => ({ id: f.id, label: f.name })))}
           <View style={{ marginTop: SPACING.xs }}>

@@ -19,6 +19,7 @@ import { todayISO, periodRange } from "../utils/date";
 import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
+import { localSymbol } from "../utils/countryProfile";
 
 const PAGE_SIZE = PAYMENTS_PAGE_SIZE;
 
@@ -199,7 +200,7 @@ export default function PaymentHistoryScreen() {
         </Text>
         {!!p.usd_amount && (
           <Text style={[styles.muted, { color: COLORS.primary, fontWeight: "700" }]}>
-            Recibido en dólares: US$ {Number(p.usd_amount).toFixed(2)} · TC C$ {Number(p.fx_rate).toFixed(2)}
+            Recibido en dólares: US$ {Number(p.usd_amount).toFixed(2)} · TC {localSymbol()} {Number(p.fx_rate).toFixed(2)}
           </Text>
         )}
         <View style={styles.chipsRow}>

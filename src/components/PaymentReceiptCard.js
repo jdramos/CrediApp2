@@ -5,6 +5,7 @@ import AddressLines from "./AddressLines";
 import { money, usd as usdMoney, fxRate } from "../utils/format";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
+import { localSymbol } from "../utils/countryProfile";
 
 const styles = StyleSheet.create({
   card: {
@@ -86,7 +87,7 @@ export default function PaymentReceiptCard({
         </View>
         {!!usd && (
           <Text style={{ color: COLORS.muted, fontSize: 12 }}>
-            Recibido en dólares: {usdMoney(usd.foreign_amount)} al tipo de cambio de compra C$ {fxRate(usd.fx_rate)}
+            Recibido en dólares: {usdMoney(usd.foreign_amount)} al tipo de cambio de compra {localSymbol()} {fxRate(usd.fx_rate)}
           </Text>
         )}
         {installmentDetail.length > 0 && (

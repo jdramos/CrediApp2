@@ -1,4 +1,5 @@
 import { amountText, shortDate, toAscii, SMS_MAX_LENGTH } from "./paymentSms";
+import { localSymbol } from "./countryProfile";
 
 // SMS al cliente al registrar una gestión de cobro (dueño, 2026-11-10). Mismo
 // límite y mismas reglas que el SMS del pago: <= 120 caracteres, sin tildes,
@@ -24,11 +25,11 @@ export function buildShortVisitSms({
   const name = (toAscii(tenantName) || "CrediMaster").slice(0, 25).trim();
   const loan = loanLabel != null && loanLabel !== "" ? toAscii(loanLabel) : "";
   const hasPromise = Number(promisedAmount) > 0 && promisedDate;
-  const mora = Number(overdueAmount) > 0 ? ` Saldo en mora C$${amountText(overdueAmount)}.` : "";
+  const mora = Number(overdueAmount) > 0 ? ` Saldo en mora ${localSymbol()}${amountText(overdueAmount)}.` : "";
 
   let variants;
   if (hasPromise) {
-    const base = `Registramos su compromiso de pago de C$${amountText(promisedAmount)} para el ${shortDate(promisedDate)}.`;
+    const base = `Registramos su compromiso de pago de ${localSymbol()}${amountText(promisedAmount)} para el ${shortDate(promisedDate)}.`;
     variants = [
       `${base}${loan ? ` Cred. ${loan}.` : ""} Gracias!`,
       `${base} Gracias!`,

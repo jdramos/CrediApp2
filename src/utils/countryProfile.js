@@ -73,4 +73,8 @@ export const setCurrentCountry = (tenant) => {
 };
 export const currentCountry = () => current;
 
+// Moneda local de la sesión: "C$" / "Córdobas" o "L" / "Lempiras".
+export const localSymbol = () => current.currency.symbol;
+export const localCurrencyName = () => current.currency.name;
+
 export const SUPPORTED_COUNTRIES = Object.values(PROFILES).map(({ code, name }) => ({ code, name }));

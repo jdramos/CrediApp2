@@ -49,6 +49,7 @@ import CopyableId from "../components/CopyableId";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
+import { localSymbol, localCurrencyName } from "../utils/countryProfile";
 
 const BREAKDOWN_MAP = [
   ["principal", "Capital"],
@@ -952,7 +953,7 @@ export default function PaymentsScreen({ route }) {
             {isCash && usdRate?.enabled && (
               <View style={[styles.chipsRow, { marginTop: SPACING.md }]}>
                 <Chip selected={currency === "NIO"} showSelectedCheck={false} onPress={() => switchCurrency("NIO")} style={{ backgroundColor: currency === "NIO" ? COLORS.primarySoft : COLORS.card }}>
-                  C$ Córdobas
+                  {localSymbol()} {localCurrencyName()}
                 </Chip>
                 <Chip
                   selected={currency === "USD"}
@@ -983,7 +984,7 @@ export default function PaymentsScreen({ route }) {
             />
             {usdMode && (
               <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: "700", marginTop: SPACING.xs }}>
-                Tipo de cambio de compra: C$ {fxRate(usdRate.buy_rate)} por US$ 1 · equivale a {money(amountNio)}
+                Tipo de cambio de compra: {localSymbol()} {fxRate(usdRate.buy_rate)} por US$ 1 · equivale a {money(amountNio)}
                 {usdRate.fromCache ? " (tipo de cambio guardado, sin conexión)" : ""}
               </Text>
             )}

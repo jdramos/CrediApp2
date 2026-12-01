@@ -1,6 +1,7 @@
 import { PermissionsAndroid, Platform } from "react-native";
 import { hasSendSmsPermission, isSilentSmsAvailable, sendSmsSilently } from "../../modules/credimaster-sms";
 import { getNoticePolicy, reportPaymentNotice } from "../api/paymentNoticeApi";
+import { localSymbol } from "./countryProfile";
 
 export const SMS_MAX_LENGTH = 120;
 
@@ -29,10 +30,10 @@ export const shortDate = (iso) => {
 export function buildShortPaymentSms({ tenantName, amount, date, principalAfter, loanLabel, balanceLabel = "Saldo capital" }) {
   // El nombre largo se corta a 25 para que quepan el pago y el saldo.
   const name = (toAscii(tenantName) || "CrediMaster").slice(0, 25).trim();
-  const saldo = (label) => (principalAfter != null ? ` ${label}: C$${amountText(principalAfter)}.` : "");
+  const saldo = (label) => (principalAfter != null ? ` ${label}: ${localSymbol()}${amountText(principalAfter)}.` : "");
   const cred = loanLabel != null && loanLabel !== "" ? ` Cred. ${toAscii(loanLabel)}.` : "";
   const build = (n, { label, withCred, thanks }) =>
-    `${n}: Pago C$${amountText(amount)} recibido ${shortDate(date)}.${saldo(label)}${withCred ? cred : ""}${thanks ? " Gracias!" : ""}`;
+    `${n}: Pago ${localSymbol()}${amountText(amount)} recibido ${shortDate(date)}.${saldo(label)}${withCred ? cred : ""}${thanks ? " Gracias!" : ""}`;
 
   const variants = [
     { label: balanceLabel, withCred: true, thanks: true },

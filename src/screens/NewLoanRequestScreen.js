@@ -57,6 +57,7 @@ import CopyableId from "../components/CopyableId";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
+import { localSymbol } from "../utils/countryProfile";
 
 const STEPS = ["Cliente", "Crédito", "Garantías", "Confirmar", "Listo"];
 
@@ -1004,10 +1005,10 @@ export default function NewLoanRequestScreen({ route, navigation }) {
 
     // Políticas de crédito (igual que la web, useLoanForm.js::validateForm)
     if (getPolicy("max_amount") && amt > Number(getPolicy("max_amount"))) {
-      return `El monto excede el máximo permitido: C$${getPolicy("max_amount")}`;
+      return `El monto excede el máximo permitido: ${localSymbol()}${getPolicy("max_amount")}`;
     }
     if (getPolicy("min_amount") && amt < Number(getPolicy("min_amount"))) {
-      return `El monto es menor al mínimo permitido: C$${getPolicy("min_amount")}`;
+      return `El monto es menor al mínimo permitido: ${localSymbol()}${getPolicy("min_amount")}`;
     }
     if (!productOverrides("max_term_months") && getPolicy("max_term_months") && trm > Number(getPolicy("max_term_months"))) {
       return `El plazo excede el máximo permitido: ${getPolicy("max_term_months")} meses`;

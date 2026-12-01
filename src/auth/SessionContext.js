@@ -70,9 +70,9 @@ export function SessionProvider({ children }) {
   }, []);
   // País de la empresa (moneda, prefijo telefónico, documento): lo usan las
   // funciones que no reciben la sesión. Sesiones guardadas sin país: Nicaragua.
-  useEffect(() => {
-    setCurrentCountry(session?.tenant);
-  }, [session?.tenant]);
+  // Se fija en el render, antes que el de las pantallas (un efecto llegaba
+  // después y la primera pantalla salía con la moneda de Nicaragua).
+  setCurrentCountry(session?.tenant);
 
   // Los avisos manuales por SMS/WhatsApp (utils/contact.js) se reportan a la oficina
   // con el token de la sesión actual, sin esperar la respuesta ni estorbar el envío.

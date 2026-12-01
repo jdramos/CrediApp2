@@ -21,6 +21,7 @@ import { todayISO, shiftDay } from "../utils/date";
 import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
+import { localCurrencyName } from "../utils/countryProfile";
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
@@ -223,10 +224,10 @@ export default function DayCloseScreen() {
               <Row label="Efectivo del día" value={money(data.cash_to_deliver)} color={COLORS.success} />
               {data.usd?.count > 0 && (
                 <>
-                  <Row label="  · En córdobas" value={money(data.cash_to_deliver_nio)} />
+                  <Row label={`  · En ${localCurrencyName().toLowerCase()}`} value={money(data.cash_to_deliver_nio)} />
                   <Row label="  · En dólares (entregar US$)" value={`US$ ${Number(data.usd.foreign_total).toFixed(2)}`} color={COLORS.primary} />
                   <Text style={{ color: COLORS.muted, fontSize: 11, marginBottom: 4 }}>
-                    Los dólares equivalen a {money(data.usd.local_total)} al tipo de cambio de compra; se entregan en dólares, no en córdobas.
+                    Los dólares equivalen a {money(data.usd.local_total)} al tipo de cambio de compra; se entregan en dólares, no en {localCurrencyName().toLowerCase()}.
                   </Text>
                 </>
               )}

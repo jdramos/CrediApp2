@@ -25,6 +25,7 @@ import { todayISO, shiftDay } from "../utils/date";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
+import { localSymbol } from "../utils/countryProfile";
 
 // Frecuencias que el simulador ofrece. "Al vencimiento" exige fecha de
 // vencimiento, e "Irregular" / "No aplica" no tienen cuotas regulares.
@@ -86,10 +87,10 @@ function ScheduleTable({ rows }) {
     ["Interés", 1.1, "right"],
     ["Saldo", 1.3, "right"],
   ];
-  const fmt = (v) => money(v).replace("C$", "");
+  const fmt = (v) => money(v).replace(localSymbol(), "");
   return (
     <View style={styles.card}>
-      <Text style={styles.label}>Tabla de pagos (C$)</Text>
+      <Text style={styles.label}>Tabla de pagos ({localSymbol()})</Text>
       <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: COLORS.border, paddingBottom: 4 }}>
         {cols.map(([h, flex, align]) => (
           <Text key={h} style={[styles.th, { flex, textAlign: align }]}>{h}</Text>
@@ -318,7 +319,7 @@ export default function LoanSimulatorScreen() {
           </View>
           <TextInput
             mode="outlined"
-            label={mode === "rev" ? "Cuota que puede pagar (C$)" : "Monto del crédito (C$)"}
+            label={mode === "rev" ? `Cuota que puede pagar (${localSymbol()})` : `Monto del crédito (${localSymbol()})`}
             value={mode === "rev" ? target : amount}
             onChangeText={(v) => (mode === "rev" ? setTarget(formatAmountInput(v)) : setAmount(formatAmountInput(v)))}
             keyboardType="decimal-pad"
@@ -382,9 +383,9 @@ export default function LoanSimulatorScreen() {
               {showCharges && (
                 <View style={{ gap: SPACING.sm }}>
                   {[
-                    ["Comisión (C$, total)", fee, setFee],
-                    ["Seguro (C$, total)", insurance, setInsurance],
-                    ["Otros cargos (C$, total)", otherCharges, setOtherCharges],
+                    [`Comisión (${localSymbol()}, total)`, fee, setFee],
+                    [`Seguro (${localSymbol()}, total)`, insurance, setInsurance],
+                    [`Otros cargos (${localSymbol()}, total)`, otherCharges, setOtherCharges],
                   ].map(([label, value, setter]) => (
                     <TextInput
                       key={label}
