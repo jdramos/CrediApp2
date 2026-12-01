@@ -48,6 +48,11 @@ export async function purgeOldPickerCache(maxAgeMs = PICKER_CACHE_MAX_AGE_MS) {
 // El selector falla con mensajes técnicos cuando el teléfono no tiene espacio.
 const friendlyPickerError = (e) => {
   const msg = String(e?.message || e || "");
+  // Android recreó la pantalla de la app y la galería (o la cámara del sistema) quedó sin registrar: salía el texto
+  // técnico en inglés en el recibo (2026-12-01). Se arregla abriendo la app de nuevo; la cámara de la app sí funciona.
+  if (/unregistered ActivityResultLauncher/i.test(msg)) {
+    return new Error("No se pudo abrir la galería. Tomá la foto con la cámara, o cerrá la app por completo y volvé a abrirla.");
+  }
   if (/failed to write|no space|enospc|disk full|not enough space/i.test(msg)) {
     return new Error("El teléfono casi no tiene espacio para guardar la foto. Liberá espacio (borrá fotos, videos o apps que no uses) e intentá de nuevo.");
   }
