@@ -29,10 +29,15 @@ export default function BusinessDayBanner({ status, branchLabel }) {
   if (isOperational) return null;
 
   const who = branchLabel ? `La sucursal ${branchLabel}` : "Tu sucursal";
+  const dmy = (v) => String(v || "").slice(0, 10).split("-").reverse().join("/");
+  // "NONE": el día de hoy ya se cerró y pending_date es el próximo. No es un día atrasado (CMF, 2026-11-30: salía
+  // «Hay un día anterior (2026-12-01) sin cerrar» después del cierre de hoy).
   const message =
-    status.pending_action === "OPEN"
-      ? `${who} todavía no abrió el día operativo de hoy (${status.today}). No vas a poder registrar pagos ni créditos hasta que se abra.`
-      : `Hay un día anterior (${status.pending_date}) sin cerrar en ${branchLabel ? `la sucursal ${branchLabel}` : "tu sucursal"}. No vas a poder registrar pagos ni créditos hasta que se cierre.`;
+    status.pending_action === "NONE"
+      ? `${who} ya cerró el día de hoy (${dmy(status.today)}). Vas a poder registrar pagos y créditos cuando se abra el ${dmy(status.pending_date)}.`
+      : status.pending_action === "OPEN"
+        ? `${who} todavía no abrió el día operativo de hoy (${dmy(status.today)}). No vas a poder registrar pagos ni créditos hasta que se abra.`
+        : `Hay un día anterior (${dmy(status.pending_date)}) sin cerrar en ${branchLabel ? `la sucursal ${branchLabel}` : "tu sucursal"}. No vas a poder registrar pagos ni créditos hasta que se cierre.`;
 
   return (
     <View style={styles.wrap}>
