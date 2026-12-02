@@ -45,6 +45,7 @@ const styles = StyleSheet.create({
   heroAmount: { color: COLORS.onGradient, fontWeight: "800" },
   heroSub: { color: COLORS.onGradientMuted, marginTop: 2 },
   content: { padding: SPACING.lg, paddingBottom: SPACING.xl, gap: SPACING.md },
+  periodBar: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs, alignItems: "center", paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm, backgroundColor: COLORS.bg },
   chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs, alignItems: "center" },
   chipsLabel: { color: COLORS.muted, fontSize: 12, marginRight: SPACING.xs },
   tiles: { flexDirection: "row", gap: SPACING.sm },
@@ -216,16 +217,17 @@ export default function TeamProductivityScreen() {
         </Text>
       </LinearGradient>
 
+      <View style={styles.periodBar}>
+        <Text style={styles.chipsLabel}>Período</Text>
+        {PERIODS.map(([k, label]) => (
+          <SelectChip key={k} label={label} active={period === k} onPress={() => setPeriod(k)} />
+        ))}
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(period, true)} />}
       >
-        <View style={styles.chipsRow}>
-          <Text style={styles.chipsLabel}>Período</Text>
-          {PERIODS.map(([k, label]) => (
-            <SelectChip key={k} label={label} active={period === k} onPress={() => setPeriod(k)} />
-          ))}
-        </View>
         <View style={styles.chipsRow}>
           <Text style={styles.chipsLabel}>Ordenar por</Text>
           {SORTS.map(([k, label]) => (
