@@ -194,6 +194,8 @@ export default function TeamProductivityScreen() {
   }, [data, sort]);
 
   const s = data?.summary;
+  // Política de la empresa: la mora puede ser solo capital (por omisión, capital + interés).
+  const capOnly = data?.mora_config?.include_interest === false ? " (capital)" : "";
   const flagged = (data?.data || []).filter((r) => r.visit_alert?.flagged);
   const periodLabel = PERIODS.find(([k]) => k === period)?.[1] || "";
 
@@ -298,7 +300,7 @@ export default function TeamProductivityScreen() {
                 value={s.effectiveness_pct != null ? `${s.effectiveness_pct}%` : "—"}
                 tone={s.effectiveness_pct != null && s.effectiveness_pct >= 80 ? "success" : "warning"}
               />
-              <Tile label="En mora" value={money(s.mora_amount ?? s.overdue_amount)} tone="danger" />
+              <Tile label={`En mora${capOnly}`} value={money(s.mora_amount ?? s.overdue_amount)} tone="danger" />
             </View>
             <View style={styles.tiles}>
               <Tile label="Meta de cobro" value={money(s.total_goal)} tone="primary" />
@@ -306,8 +308,8 @@ export default function TeamProductivityScreen() {
             </View>
             {s.expired_amount != null && (
               <View style={styles.tiles}>
-                <Tile label="Plazo vencido" value={money(s.expired_amount)} tone="warning" />
-                <Tile label="Total vencido" value={money(s.overdue_amount)} tone="danger" />
+                <Tile label={`Plazo vencido${capOnly}`} value={money(s.expired_amount)} tone="warning" />
+                <Tile label={`Total vencido${capOnly}`} value={money(s.overdue_amount)} tone="danger" />
               </View>
             )}
           </>
@@ -352,7 +354,7 @@ export default function TeamProductivityScreen() {
               </>
             )}
             <Row label="Créditos / en mora" value={`${r.loans_count} / ${r.loans_in_mora ?? r.loans_overdue}`} />
-            <Row label="Mora" value={money(r.mora_amount ?? r.overdue_amount)} color={(r.mora_amount ?? r.overdue_amount) > 0 ? COLORS.danger : undefined} />
+            <Row label={`Mora${capOnly}`} value={money(r.mora_amount ?? r.overdue_amount)} color={(r.mora_amount ?? r.overdue_amount) > 0 ? COLORS.danger : undefined} />
             {r.expired_amount != null && (
               <Row
                 label={`Plazo vencido (${r.loans_expired} crédito${r.loans_expired === 1 ? "" : "s"})`}

@@ -187,6 +187,7 @@ export default function CollectorDetailScreen() {
               <Text variant="titleMedium" style={styles.cardTitle}>
                 Créditos en mora ({data.overdue_loans_total})
               </Text>
+              {data.mora_config?.include_interest === false && <Text style={styles.muted}>Montos de solo capital.</Text>}
               {data.overdue_loans.length === 0 && <Text style={styles.empty}>No tiene créditos en mora.</Text>}
               {data.overdue_loans.map((l) => (
                 <View key={l.loan_id} style={styles.item}>
