@@ -175,7 +175,7 @@ export function MiniBars({ values, labels, height = 44, color = COLORS.primary, 
 }
 
 // Barras apiladas de la cartera por mes: la altura es la cartera total y la parte
-// roja de abajo es la vencida.
+// roja de abajo es la cartera en mora.
 export function StackedBars({ rows, height = 90 }) {
   const max = Math.max(1, ...rows.map((r) => Number(r.total) || 0));
   return (

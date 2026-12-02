@@ -10,7 +10,7 @@ import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { localSymbol } from "../utils/countryProfile";
 
-// Umbrales del semáforo de mora (vencida / cartera total), en %: hasta MORA_OK
+// Umbrales del semáforo de mora (en mora / cartera total), en %: hasta MORA_OK
 // verde, hasta MORA_ALERT ámbar y por encima rojo. Referencia de gestión, no una
 // norma: ajustables aquí.
 const MORA_OK = 5;
@@ -86,7 +86,7 @@ export default function FinanceGlance() {
         <Text style={styles.title}>{word} · cartera {compact(s.total_portfolio)}</Text>
         <Text style={[styles.big, { color }]}>{rate.toFixed(2)}% de mora</Text>
         <Text style={styles.sub}>
-          Vencida {compact(s.overdue_portfolio)}
+          En mora {compact(s.overdue_portfolio)}
           {diff != null && Math.abs(diff) >= 0.005 ? ` · ${diff > 0 ? "▲" : "▼"} ${Math.abs(diff).toFixed(2)} pts vs mes anterior` : ""}
         </Text>
       </View>

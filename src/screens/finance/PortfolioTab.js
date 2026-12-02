@@ -18,7 +18,7 @@ import { fin, Kpi, Row, Loading, ErrorBox, pct, Delta, StackedBars } from "./ui"
 const RISK_LABEL = { A: "A · Normal", B: "B · Potencial", C: "C · Real", D: "D · Dudosa", E: "E · Irrecuperable" };
 
 // Saldos de cartera al último cierre diario (permiso balances.ver): totales,
-// vencida y provisión, antigüedad de la mora, categorías de riesgo y reparto por
+// mora, vencida (plazo cumplido) y provisión, antigüedad de la mora, categorías de riesgo y reparto por
 // sucursal. El servidor ya limita a las sucursales del usuario.
 export default function PortfolioTab() {
   const { session } = useContext(SessionContext);
@@ -88,7 +88,9 @@ export default function PortfolioTab() {
   };
 
   const s = data?.summary;
-  // Últimos `months` meses de cartera total y vencida, con el % de mora de cada uno.
+  // Últimos `months` meses de cartera total y en mora, con el % de mora de cada uno.
+  // Mora = créditos con cuotas atrasadas; vencida = créditos con el plazo
+  // cumplido sin pagar (regla del dueño, 02/12/2026). No mezclar los nombres.
   const evolution = (data?.byMonth || [])
     .slice(-months)
     .map((r) => ({
@@ -133,8 +135,17 @@ export default function PortfolioTab() {
 
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm }}>
               <Kpi label="Cartera total" value={money(s.total_portfolio)} note={`${s.total_loans} créditos · ${s.total_customers} clientes`} />
-              <Kpi label="Cartera vencida" value={money(s.overdue_portfolio)} note={`${pct(s.overdue_rate)} de la cartera`} color={COLORS.danger} />
               <Kpi label="Capital" value={money(s.total_capital)} />
+              <Kpi label="Cartera en mora" value={money(s.overdue_portfolio)} note={`${pct(s.overdue_rate)} · saldo de créditos con cuotas atrasadas`} color={COLORS.danger} />
+              <Kpi label="Cuotas atrasadas" value={money(Number(s.overdue_capital || 0) + Number(s.overdue_interest || 0))} note="Capital + interés atrasado" color={COLORS.danger} />
+              {s.matured_portfolio != null && (
+                <Kpi
+                  label="Cartera vencida"
+                  value={money(s.matured_portfolio)}
+                  note={`${pct(s.matured_rate)} · ${s.matured_loans} crédito(s) con el plazo cumplido`}
+                  color={COLORS.danger}
+                />
+              )}
               <Kpi label="Provisión estimada" value={money(s.estimated_provision)} color={COLORS.warning} />
             </View>
 
@@ -146,7 +157,7 @@ export default function PortfolioTab() {
                   <View style={{ width: 8, height: 8, backgroundColor: COLORS.primary, borderRadius: 2 }} />
                   <Text style={fin.muted}>Cartera total</Text>
                   <View style={{ width: 8, height: 8, backgroundColor: COLORS.danger, borderRadius: 2, marginLeft: SPACING.sm }} />
-                  <Text style={fin.muted}>Vencida</Text>
+                  <Text style={fin.muted}>En mora</Text>
                 </View>
                 <Row
                   label="Cartera total"
@@ -154,7 +165,7 @@ export default function PortfolioTab() {
                   sub={<Delta current={evolution[evolution.length - 1].total} previous={evolution[0].total} polarity="higher" />}
                 />
                 <Row
-                  label="Mora (vencida / total)"
+                  label="% de mora (en mora / total)"
                   value={`${pct(evolution[0].rate, 1)} → ${pct(evolution[evolution.length - 1].rate, 1)}`}
                   sub={<Delta current={evolution[evolution.length - 1].rate} previous={evolution[0].rate} kind="pct" polarity="lower" />}
                 />
@@ -216,7 +227,7 @@ export default function PortfolioTab() {
                     value={money(b.total_portfolio)}
                     sub={
                       <Text style={fin.muted}>
-                        {b.total_loans} créditos · vencida {money(b.overdue_portfolio)} ({pct(b.total_portfolio > 0 ? (b.overdue_portfolio / b.total_portfolio) * 100 : 0, 1)})
+                        {b.total_loans} créditos · en mora {money(b.overdue_portfolio)} ({pct(b.total_portfolio > 0 ? (b.overdue_portfolio / b.total_portfolio) * 100 : 0, 1)})
                       </Text>
                     }
                   />
