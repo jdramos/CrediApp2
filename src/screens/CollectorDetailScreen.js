@@ -187,13 +187,14 @@ export default function CollectorDetailScreen() {
               <Text variant="titleMedium" style={styles.cardTitle}>
                 Créditos en mora ({data.overdue_loans_total})
               </Text>
+              {data.mora_config?.include_interest === false && <Text style={styles.muted}>Montos de solo capital.</Text>}
               {data.overdue_loans.length === 0 && <Text style={styles.empty}>No tiene créditos en mora.</Text>}
               {data.overdue_loans.map((l) => (
                 <View key={l.loan_id} style={styles.item}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.itemName} numberOfLines={1}>{l.customer_name ? withCode(l.customer_name, l.customer_code) : `Crédito #${l.credit_code}`}</Text>
                     <Text style={styles.muted}>
-                      {`${l.classification ? `Cat. ${l.classification} · ` : ""}${l.days_overdue} días · ${l.overdue_installments} cuota${l.overdue_installments === 1 ? "" : "s"} vencida${l.overdue_installments === 1 ? "" : "s"}`}
+                      {`${l.term_expired ? "Plazo vencido · " : ""}${l.classification ? `Cat. ${l.classification} · ` : ""}${l.days_overdue} días · ${l.overdue_installments} cuota${l.overdue_installments === 1 ? "" : "s"} vencida${l.overdue_installments === 1 ? "" : "s"}`}
                     </Text>
                   </View>
                   <Text style={[styles.value, { color: COLORS.danger }]}>{money(l.overdue_amount)}</Text>

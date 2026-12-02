@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useMemo, useRef, useState } from "react";
-import { View, StyleSheet, FlatList, Image } from "react-native";
+import { View, StyleSheet, FlatList, Image, Linking } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text, Card, Button, ActivityIndicator, HelperText, IconButton, Portal, Modal, TextInput, Chip, Searchbar } from "react-native-paper";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -20,6 +20,7 @@ import { COLORS } from "../theme/colors";
 import CopyableId from "../components/CopyableId";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
+import { customerDestination, openDirections } from "../utils/maps";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
 import useKeyboardModalStyle from "../components/useKeyboardModalStyle";
 
@@ -84,6 +85,7 @@ const styles = StyleSheet.create({
   name: { fontWeight: "700", color: COLORS.text, flex: 1 },
   amount: { fontWeight: "800", color: COLORS.primary, fontSize: 16 },
   muted: { color: COLORS.muted, marginTop: 2, fontSize: 12 },
+  where: { color: COLORS.text, marginTop: 2, fontSize: 13 },
   empty: { textAlign: "center", color: COLORS.muted, marginTop: SPACING.xl, paddingHorizontal: SPACING.xl },
   modal: { backgroundColor: COLORS.card, margin: SPACING.lg, borderRadius: RADIUS.lg, padding: SPACING.md },
   photosRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm, marginTop: SPACING.sm },
@@ -338,6 +340,26 @@ export default function PendingDeliveriesScreen() {
               {!!sourceLabel(item) && <Text style={styles.muted}>{sourceLabel(item)}</Text>}
               {!!formatDisbursedAt(item.disbursed_at) && (
                 <Text style={styles.muted}>Desembolsado: {formatDisbursedAt(item.disbursed_at)}</Text>
+              )}
+              {/* Dónde entregarlo: domicilio, negocio, teléfono y «Cómo llegar» si el cliente tiene la ubicación guardada. */}
+              {!!item.home_address && (
+                <Text style={styles.where}>
+                  {item.business_address && item.business_address !== item.home_address ? "Casa: " : "Dirección: "}
+                  {item.home_address}
+                </Text>
+              )}
+              {!!item.business_address && item.business_address !== item.home_address && (
+                <Text style={styles.where}>Negocio: {item.business_address}</Text>
+              )}
+              {!!item.customer_phone && (
+                <Text style={[styles.where, { color: COLORS.primary, fontWeight: "700" }]} onPress={() => Linking.openURL(`tel:${item.customer_phone}`).catch(() => {})}>
+                  Tel: {item.customer_phone}
+                </Text>
+              )}
+              {!!customerDestination(item) && (
+                <Button mode="outlined" compact icon="map-marker-radius-outline" onPress={() => openDirections(item)} style={{ borderRadius: RADIUS.md, alignSelf: "flex-start", marginTop: SPACING.xs }}>
+                  Cómo llegar
+                </Button>
               )}
               {!!queued[String(item.loan_id)] && (
                 <Text style={{ color: queued[String(item.loan_id)].status === "FAILED" ? COLORS.danger : COLORS.warning, fontWeight: "700", marginTop: 2 }}>

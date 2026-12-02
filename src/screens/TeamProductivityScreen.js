@@ -187,13 +187,15 @@ export default function TeamProductivityScreen() {
   const ranked = useMemo(() => {
     const rows = [...(data?.data || [])];
     if (sort === "effectiveness") rows.sort((a, b) => (b.effectiveness_pct ?? -1) - (a.effectiveness_pct ?? -1));
-    else if (sort === "overdue") rows.sort((a, b) => b.overdue_amount - a.overdue_amount);
+    else if (sort === "overdue") rows.sort((a, b) => (b.mora_amount ?? b.overdue_amount) - (a.mora_amount ?? a.overdue_amount));
     else if (sort === "custody") rows.sort((a, b) => (b.custody_pending ?? -1) - (a.custody_pending ?? -1));
     else rows.sort((a, b) => b.collected_amount - a.collected_amount);
     return rows;
   }, [data, sort]);
 
   const s = data?.summary;
+  // Política de la empresa: la mora puede ser solo capital (por omisión, capital + interés).
+  const capOnly = data?.mora_config?.include_interest === false ? " (capital)" : "";
   const flagged = (data?.data || []).filter((r) => r.visit_alert?.flagged);
   const periodLabel = PERIODS.find(([k]) => k === period)?.[1] || "";
 
@@ -298,12 +300,18 @@ export default function TeamProductivityScreen() {
                 value={s.effectiveness_pct != null ? `${s.effectiveness_pct}%` : "—"}
                 tone={s.effectiveness_pct != null && s.effectiveness_pct >= 80 ? "success" : "warning"}
               />
-              <Tile label="En mora" value={money(s.overdue_amount)} tone="danger" />
+              <Tile label={`En mora${capOnly}`} value={money(s.mora_amount ?? s.overdue_amount)} tone="danger" />
             </View>
             <View style={styles.tiles}>
               <Tile label="Meta de cobro" value={money(s.total_goal)} tone="primary" />
               <Tile label="Cartera en riesgo" value={`${s.par_pct}%`} tone={s.par_pct > 10 ? "danger" : "warning"} />
             </View>
+            {s.expired_amount != null && (
+              <View style={styles.tiles}>
+                <Tile label={`Plazo vencido${capOnly}`} value={money(s.expired_amount)} tone="warning" />
+                <Tile label={`Total vencido${capOnly}`} value={money(s.overdue_amount)} tone="danger" />
+              </View>
+            )}
           </>
         )}
 
@@ -345,8 +353,15 @@ export default function TeamProductivityScreen() {
                 />
               </>
             )}
-            <Row label="Créditos / en mora" value={`${r.loans_count} / ${r.loans_overdue}`} />
-            <Row label="Mora" value={money(r.overdue_amount)} color={r.overdue_amount > 0 ? COLORS.danger : undefined} />
+            <Row label="Créditos / en mora" value={`${r.loans_count} / ${r.loans_in_mora ?? r.loans_overdue}`} />
+            <Row label={`Mora${capOnly}`} value={money(r.mora_amount ?? r.overdue_amount)} color={(r.mora_amount ?? r.overdue_amount) > 0 ? COLORS.danger : undefined} />
+            {r.expired_amount != null && (
+              <Row
+                label={`Plazo vencido (${r.loans_expired} crédito${r.loans_expired === 1 ? "" : "s"})`}
+                value={money(r.expired_amount)}
+                color={r.expired_amount > 0 ? COLORS.warning : undefined}
+              />
+            )}
             <Row label="Cartera en riesgo" value={`${r.par_pct}%`} color={r.par_pct > 10 ? COLORS.danger : undefined} />
             {r.custody_pending != null && (
               <>

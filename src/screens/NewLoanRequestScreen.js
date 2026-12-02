@@ -715,8 +715,9 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     if (pre.defaultedRate !== undefined) setDefaultedRate(pre.defaultedRate);
     if (pre.term !== undefined) setTerm(pre.term);
     if (pre.amount !== undefined) setAmount(formatAmountInput(pre.amount));
+    // No normada: el producto solo sugiere; no se fuerza la frecuencia.
     const allowed = frequenciesOf(product);
-    if (allowed.length && !allowed.includes(String(selectedFrequency?.tag || "").toUpperCase())) {
+    if (productsRegulated && allowed.length && !allowed.includes(String(selectedFrequency?.tag || "").toUpperCase())) {
       const f = frecuencies.find((x) => String(x.tag).toUpperCase() === allowed[0]);
       if (f) setFrequencyId(f.id);
     }
@@ -982,7 +983,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       interest_rate: String(interestRate ?? "").trim() === "" ? null : Number(interestRate),
       defaulted_rate: String(defaultedRate ?? "").trim() === "" ? null : Number(defaultedRate),
       frequency_id: selectedFrequency?.tag || null,
-    });
+    }, productsRegulated);
     if (productProblem) return productProblem;
     if (!amt || amt <= 0) return "Ingrese un monto válido";
     if (!trm || trm <= 0) return "Ingrese un plazo válido";

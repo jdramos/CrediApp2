@@ -6,6 +6,7 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { SessionContext } from "../auth/SessionContext";
 import { getAccessibleBranches } from "../api/branchApi";
 import { getAllLoans, getLoans } from "../api/loanApi";
+import { getCollectorsByBranch } from "../api/collectorApi";
 import { money } from "../utils/format";
 import { periodRange } from "../utils/date";
 import { loanStage } from "../utils/loanStage";
@@ -79,7 +80,9 @@ export default function MyLoanRequestsScreen() {
   const canCreate = session?.permissions?.includes("creditos.insertar");
   // Quien no puede registrar solicitudes (p. ej. el Desembolsador) nunca tiene «sometidas por mí»: abre viendo todas.
   const [mineOnly, setMineOnly] = useState(!!canCreate);
-  const [showMore, setShowMore] = useState(false); // "Más filtros": quién la sometió y sucursal
+  const [showMore, setShowMore] = useState(false); // "Más filtros": quién la sometió, sucursal y gestor
+  const [collectors, setCollectors] = useState([]);
+  const [collectorId, setCollectorId] = useState(undefined); // undefined = "Todos los gestores"
   const [loans, setLoans] = useState([]);
   const [total, setTotal] = useState(0);
   const [pendingTotal, setPendingTotal] = useState(0);
@@ -96,6 +99,26 @@ export default function MyLoanRequestsScreen() {
       .catch(() => {});
   }, [session.token]);
 
+  // Gestores para el filtro: los de la sucursal escogida o, sin escoger, los de todas las sucursales del usuario.
+  const branchKey = branchId !== undefined
+    ? String(branchId)
+    : (branches.length ? branches.map((b) => b.id) : (session.user?.branches || [])).join(",");
+  useEffect(() => {
+    const ids = branchKey ? branchKey.split(",").filter(Boolean) : [];
+    if (!ids.length) { setCollectors([]); return undefined; }
+    let alive = true;
+    Promise.all(ids.map((id) => getCollectorsByBranch(session.token, id).catch(() => [])))
+      .then((lists) => {
+        if (!alive) return;
+        const byId = new Map();
+        lists.flat().forEach((c) => { if (c?.id != null) byId.set(c.id, c); });
+        const sorted = [...byId.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        setCollectors(sorted);
+        setCollectorId((cur) => (cur !== undefined && !byId.has(cur) ? undefined : cur));
+      });
+    return () => { alive = false; };
+  }, [session.token, branchKey]);
+
   const load = useCallback(
     async (isRefresh = false) => {
       try {
@@ -108,6 +131,7 @@ export default function MyLoanRequestsScreen() {
           search: search.trim() || undefined,
           branch_id: branchId,
           mine: mineOnly ? "1" : undefined,
+          collector_id: collectorId,
           startDate: range?.from,
           endDate: range?.to,
           sortBy: "a.id",
@@ -122,14 +146,14 @@ export default function MyLoanRequestsScreen() {
         setRefreshing(false);
       }
     },
-    [session.token, status, search, branchId, mineOnly, period],
+    [session.token, status, search, branchId, mineOnly, period, collectorId],
   );
 
   const loadPendingTotal = useCallback(() => {
-    getLoans(session.token, { status: "PENDIENTE", branch_id: branchId, mine: mineOnly ? "1" : undefined, limit: 1 })
+    getLoans(session.token, { status: "PENDIENTE", branch_id: branchId, mine: mineOnly ? "1" : undefined, collector_id: collectorId, limit: 1 })
       .then((res) => setPendingTotal(res?.total ?? 0))
       .catch(() => {});
-  }, [session.token, branchId, mineOnly]);
+  }, [session.token, branchId, mineOnly, collectorId]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
   useFocusEffect(useCallback(() => { loadPendingTotal(); }, [loadPendingTotal]));
@@ -143,7 +167,7 @@ export default function MyLoanRequestsScreen() {
   });
 
   const periodLabel = PERIODS.find((p) => p.key === period)?.label?.toLowerCase();
-  const moreActive = !mineOnly || branchId !== undefined;
+  const moreActive = !mineOnly || branchId !== undefined || collectorId !== undefined;
 
   // Los filtros van DENTRO de la lista (se deslizan con ella): antes estaban fijos arriba y en pantallas
   // bajas ocupaban todo el espacio y la lista no se veía.
@@ -221,6 +245,31 @@ export default function MyLoanRequestsScreen() {
                     style={{ backgroundColor: branchId === b.id ? COLORS.primarySoft : COLORS.card }}
                   >
                     {b.name}
+                  </Chip>
+                ))}
+              </ScrollView>
+            )}
+
+            {collectors.length > 1 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
+                <Chip
+                  compact
+                  selected={collectorId === undefined}
+                  onPress={() => setCollectorId(undefined)}
+                  icon="account-tie"
+                  style={{ backgroundColor: collectorId === undefined ? COLORS.primarySoft : COLORS.card }}
+                >
+                  Todos los gestores
+                </Chip>
+                {collectors.map((c) => (
+                  <Chip
+                    key={c.id}
+                    compact
+                    selected={collectorId === c.id}
+                    onPress={() => setCollectorId(c.id)}
+                    style={{ backgroundColor: collectorId === c.id ? COLORS.primarySoft : COLORS.card }}
+                  >
+                    {c.name}
                   </Chip>
                 ))}
               </ScrollView>
@@ -314,6 +363,7 @@ export default function MyLoanRequestsScreen() {
                     Solicitado por {item.created_by_name}{item.source ? ` · ${item.source === "MOBILE" ? "App" : "Web"}` : ""} · {item.date}
                   </Text>
                 )}
+                {!!item.collector_name && <Text style={styles.muted}>Gestor: {item.collector_name}</Text>}
                 {String(item.status).toUpperCase() === "PENDING" && String(item.created_by ?? "") === String(session?.user?.id ?? "") && (
                   <Text style={[styles.muted, { color: COLORS.primary, fontWeight: "700" }]}>Pendiente de aprobación · toque para ver o modificar</Text>
                 )}
