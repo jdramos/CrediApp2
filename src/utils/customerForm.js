@@ -47,7 +47,7 @@ export const FIELD_INFO = {
   municipality_id: [1, "Municipio"],
   home_address: [1, "Dirección del domicilio"],
   economic_activity: [2, "Tipo de actividad"],
-  conami_id_actividad_economica: [2, "Actividad económica CONAMI"],
+  conami_id_actividad_economica: [2, "Actividad económica"],
   occupation: [2, "Profesión u oficio"],
   company: [2, "Empresa"],
   job_start_day: [2, "Fecha de inicio en el trabajo"],
