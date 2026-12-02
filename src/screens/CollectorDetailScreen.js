@@ -13,7 +13,7 @@ import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
 
-const PERIOD_LABEL = { today: "hoy", week: "esta semana", month: "este mes" };
+const PERIOD_LABEL = { today: "hoy", yesterday: "ayer", week: "esta semana", last_week: "semana pasada", month: "este mes", last_month: "mes anterior" };
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },

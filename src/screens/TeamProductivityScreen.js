@@ -16,8 +16,11 @@ import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 
 const PERIODS = [
   ["today", "Hoy"],
+  ["yesterday", "Ayer"],
   ["week", "Semana"],
+  ["last_week", "Sem. pasada"],
   ["month", "Mes"],
+  ["last_month", "Mes anterior"],
 ];
 
 const SORTS = [
