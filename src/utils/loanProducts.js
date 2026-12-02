@@ -24,9 +24,10 @@ export const availableProductsFor = (products, branchId, selectedId) =>
   );
 
 // Devuelve { campo: mensaje } (el primero por campo). loan: { branch_id, amount, term, interest_rate, defaulted_rate, frequency_id (etiqueta) }.
-export function productViolations(product, loan = {}) {
+// regulated=false (empresa NO normada): el producto solo sugiere, no bloquea.
+export function productViolations(product, loan = {}, regulated = true) {
   const out = {};
-  if (!product) return out;
+  if (!product || !regulated) return out;
   const add = (field, message) => {
     if (!out[field]) out[field] = message;
   };
@@ -67,8 +68,8 @@ export function productViolations(product, loan = {}) {
 }
 
 // Mensaje único con todo lo que no cumple (null si cumple).
-export function productViolationsMessage(product, loan) {
-  const list = Object.values(productViolations(product, loan));
+export function productViolationsMessage(product, loan, regulated = true) {
+  const list = Object.values(productViolations(product, loan, regulated));
   return list.length ? list[0] : null;
 }
 
