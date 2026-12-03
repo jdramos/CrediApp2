@@ -13,8 +13,10 @@ export const getApprovalInbox = (token, params = {}) => {
 // — el backend acepta cualquiera de los dos para este mismo endpoint,
 // así que la distinción aprobar/rechazar la marca el `status` enviado,
 // no el permiso; por eso la gateamos por separado del lado del cliente.
-export const decideApproval = (token, approvalId, { status, amount, term, interest_rate, comment }) =>
-  credimasterPut(`/api/approvals/${approvalId}`, { status, amount, term, interest_rate, comment }, token);
+// deduction (opcional): deducción al desembolsar que fija el aprobador (agregarla si el gestor la olvidó o
+// cambiarla); vacío = la de la solicitud. Cambiarla exige comentario.
+export const decideApproval = (token, approvalId, { status, amount, term, interest_rate, deduction, comment }) =>
+  credimasterPut(`/api/approvals/${approvalId}`, { status, amount, term, interest_rate, deduction, comment }, token);
 
 // Historial de aprobaciones de un crédito (quién, estado, fecha de
 // decisión, comentario) — permiso aprobaciones.ver. Respuesta plana.

@@ -69,6 +69,8 @@ export default function ApprovalDecisionScreen() {
   const [amount, setAmount] = useState(String(item?.requested_amount ?? ""));
   const [term, setTerm] = useState(String(item?.requested_term ?? ""));
   const [rate, setRate] = useState(item?.requested_interest_rate != null ? String(item.requested_interest_rate) : "");
+  // Deducción al desembolsar: vacío = la de la solicitud; el aprobador puede agregarla o cambiarla.
+  const [deduction, setDeduction] = useState("");
   const [comment, setComment] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -142,6 +144,7 @@ export default function ApprovalDecisionScreen() {
                 amount: amount ? Number(amount) : undefined,
                 term: term ? Number(term) : undefined,
                 interest_rate: rate ? Number(rate) : undefined,
+                deduction: status === "APPROVED" && deduction.trim() !== "" ? Number(deduction.replace(",", ".")) : undefined,
                 comment: comment || undefined,
               });
               navigation.goBack();
@@ -381,6 +384,19 @@ export default function ApprovalDecisionScreen() {
                 style={{ backgroundColor: COLORS.card, marginBottom: SPACING.xs }}
                 outlineStyle={{ borderRadius: RADIUS.md }}
               />
+              <TextInput
+                mode="outlined"
+                label="Deducción al desembolsar (C$)"
+                value={deduction}
+                onChangeText={setDeduction}
+                keyboardType="decimal-pad"
+                placeholder={money(dedNow)}
+                style={{ backgroundColor: COLORS.card }}
+                outlineStyle={{ borderRadius: RADIUS.md }}
+              />
+              <HelperText type="info" visible>
+                {`Actual: ${money(dedNow)}. Si el gestor la olvidó, escríbala aquí; vacío = no cambiarla. Cambiarla exige comentario.`}
+              </HelperText>
               <TextInput
                 mode="outlined"
                 label="Comentario"
