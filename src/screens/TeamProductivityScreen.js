@@ -435,18 +435,21 @@ export default function TeamProductivityScreen() {
             {r.effectiveness_pct != null && (
               <>
                 <Row label="Avance de la meta" value={`${r.effectiveness_pct}%`} color={effColor(r.effectiveness_pct)} />
-                <ProgressBar
-                  progress={Math.min(r.effectiveness_pct, 100) / 100}
-                  color={effColor(r.effectiveness_pct)}
-                  style={{ height: 6, borderRadius: 3 }}
-                />
+                {/* Contenedor de alto fijo: en la web la barra empujaba las filas de abajo fuera de la tarjeta. */}
+                <View style={{ height: 6, overflow: "hidden", borderRadius: 3 }}>
+                  <ProgressBar
+                    progress={Math.min(r.effectiveness_pct, 100) / 100}
+                    color={effColor(r.effectiveness_pct)}
+                    style={{ height: 6, borderRadius: 3 }}
+                  />
+                </View>
               </>
             )}
             <Row label="Créditos / en mora" value={`${r.loans_count} / ${f.moraLoans + (f.expired != null ? f.expiredLoans : 0)}`} />
-            <Row label={`${view === "combined" && hasAmounts ? "Mora + vencido" : "Mora"}${capOnly}`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
+            <Row label={`${view === "combined" && hasAmounts ? "Total mora + vencido" : "Total mora"}${capOnly}`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
             {f.expired != null && (
               <Row
-                label={`Plazo vencido (${f.expiredLoans} crédito${f.expiredLoans === 1 ? "" : "s"})`}
+                label={`Total vencido (${f.expiredLoans} crédito${f.expiredLoans === 1 ? "" : "s"})${capOnly}`}
                 value={money(f.expired)}
                 color={f.expired > 0 ? COLORS.warning : undefined}
               />
