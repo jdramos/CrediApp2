@@ -139,6 +139,11 @@ export default function DashboardScreen() {
   const canFinance = ["balances.ver", "contabilidad.ver", "presupuesto.ver"].some((p) => session?.permissions?.includes(p));
   const canPay = session?.permissions?.includes("pagos.insertar") || session?.permissions?.includes("pagos.ver");
   const canSupervise = session?.permissions?.includes("creditos.productividad.ver");
+  // Apertura y cierre del día de las sucursales (los mismos permisos de la web).
+  const canBranchDay =
+    session?.permissions?.includes("dia.ver") &&
+    session?.permissions?.includes("balances.generar") &&
+    (session?.permissions?.includes("dia.aperturar") || session?.permissions?.includes("dia.cerrar"));
   const canSeeRoutes = session?.permissions?.includes("rastreo.ver");
   const canViewCustomers = session?.permissions?.includes("clientes.ver");
   const canDeliver = session?.permissions?.includes("especial.creditos.entregar");
@@ -345,6 +350,15 @@ export default function DashboardScreen() {
               subtitle="Ranking de cobradores"
               gradient={GRADIENTS.primary}
               onPress={() => navigation.navigate("TeamProductivity")}
+            />
+          )}
+          {canBranchDay && (
+            <ActionTile
+              icon="calendar-lock-outline"
+              title="Apertura y cierre"
+              subtitle="Día operativo de las sucursales"
+              gradient={GRADIENTS.dark}
+              onPress={() => navigation.navigate("BranchDay")}
             />
           )}
           {canSeeRoutes && (
