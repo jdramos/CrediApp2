@@ -94,3 +94,27 @@ export const getRenewalQuote = (token, loanId, excludeLoanId = null) =>
     `/api/loans/express/renewal-quote/${loanId}${excludeLoanId ? `?exclude_loan_id=${excludeLoanId}` : ""}`,
     token,
   );
+
+// ---- Desembolsar desde la app (dueño 03/12/2026) --------------------------
+// Cola de créditos aprobados sin desembolsar (loans_data.status = APPROVED) —
+// permiso creditos.ver; el servidor limita a las sucursales del usuario.
+export const getLoansToDisburse = (token, params = {}) =>
+  getLoans(token, { status: "APROBADO_SIN_DESEMBOLSAR", limit: 200, sortBy: "a.id", sortOrder: "asc", ...params });
+
+// Usuarios que pueden ser responsables de la entrega (permiso
+// especial.creditos.entregar o Administrador).
+export const getDeliveryAgents = (token) => credimasterGet("/api/loans/remittances/delivery-agents", token);
+
+// Igual que la web (LoanListDataTable): sin Caja ni Bancos y sin forma de
+// desembolso elegida, se manda la forma a /remittance (que desembolsa de una
+// vez); si la remesa ya existe (Caja/Bancos la registraron), /disburse.
+export const disburseLoan = (token, loan, { method, deliveryAgentId, direct }) => {
+  if (direct && !loan.disbursement_method) {
+    return credimasterPost(
+      `/api/loans/${loan.id}/remittance`,
+      { disbursement_method: method, delivery_agent_id: deliveryAgentId },
+      token,
+    );
+  }
+  return credimasterPost(`/api/loans/${loan.id}/disburse`, { delivery_agent_id: deliveryAgentId }, token);
+};

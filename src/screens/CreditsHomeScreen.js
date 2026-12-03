@@ -8,7 +8,7 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { SessionContext } from "../auth/SessionContext";
 import { getApprovalInbox } from "../api/approvalApi";
-import { getLoans } from "../api/loanApi";
+import { getLoans, getLoansToDisburse } from "../api/loanApi";
 import { getPendingDeliveries } from "../api/remittanceApi";
 import useSheetRequest from "../hooks/useSheetRequest";
 import { COLORS, GRADIENTS } from "../theme/colors";
@@ -60,6 +60,7 @@ export default function CreditsHomeScreen() {
   const [pendingCount, setPendingCount] = useState(0);
   const [myPendingCount, setMyPendingCount] = useState(0);
   const [pendingDeliveries, setPendingDeliveries] = useState(0);
+  const [toDisburse, setToDisburse] = useState(0);
 
   const canCreate = session?.permissions?.includes("creditos.insertar");
   // JELDER: solicitud de crédito nuevo en una sola hoja (política solicitud_cliente_nuevo_hoja).
@@ -68,6 +69,9 @@ export default function CreditsHomeScreen() {
   const canApprove = session?.permissions?.includes("aprobaciones.ver");
   const canView = session?.permissions?.includes("creditos.ver");
   const canDeliver = session?.permissions?.includes("especial.creditos.entregar");
+  // Desembolsar desde la app (dueño 03/12/2026): Administrador o permiso especial.creditos.desembolsar.
+  const canDisburse =
+    Number(session?.user?.role_id) === 1 || !!session?.permissions?.includes("especial.creditos.desembolsar");
 
   useFocusEffect(
     useCallback(() => {
@@ -94,6 +98,15 @@ export default function CreditsHomeScreen() {
         .then((res) => setPendingDeliveries((res?.data || []).length))
         .catch(() => {});
     }, [canDeliver, session.token]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!canDisburse) return;
+      getLoansToDisburse(session.token, { limit: 1 })
+        .then((res) => setToDisburse(res?.total ?? 0))
+        .catch(() => {});
+    }, [canDisburse, session.token]),
   );
 
   return (
@@ -154,6 +167,17 @@ export default function CreditsHomeScreen() {
           />
         )}
 
+        {canDisburse && (
+          <ActionCard
+            icon="wallet-outline"
+            title="Desembolsar créditos"
+            subtitle="Créditos aprobados listos para desembolsar"
+            gradient={GRADIENTS.primary}
+            badge={toDisburse}
+            onPress={() => navigation.navigate("DisburseLoans")}
+          />
+        )}
+
         {canDeliver && (
           <ActionCard
             icon="truck-delivery-outline"
@@ -165,7 +189,7 @@ export default function CreditsHomeScreen() {
           />
         )}
 
-        {!canCreate && !canApprove && !canView && !canDeliver && !canSimulate && (
+        {!canCreate && !canApprove && !canView && !canDeliver && !canDisburse && !canSimulate && (
           <Text style={{ color: COLORS.muted, marginTop: SPACING.lg, textAlign: "center" }}>
             No tenés permisos de crédito asignados.
           </Text>

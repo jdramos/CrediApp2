@@ -8,6 +8,7 @@ import MyLoanRequestsScreen from "../screens/MyLoanRequestsScreen";
 import LoanSimulatorScreen from "../screens/LoanSimulatorScreen";
 import LoanDetailScreen from "../screens/LoanDetailScreen";
 import PendingDeliveriesScreen from "../screens/PendingDeliveriesScreen";
+import DisburseLoansScreen from "../screens/DisburseLoansScreen";
 
 const Stack = createNativeStackNavigator();
 
@@ -22,6 +23,7 @@ export default function CreditStackNavigator() {
       <Stack.Screen name="LoanSimulator" component={LoanSimulatorScreen} />
       <Stack.Screen name="LoanDetail" component={LoanDetailScreen} />
       <Stack.Screen name="PendingDeliveries" component={PendingDeliveriesScreen} />
+      <Stack.Screen name="DisburseLoans" component={DisburseLoansScreen} />
     </Stack.Navigator>
   );
 }
