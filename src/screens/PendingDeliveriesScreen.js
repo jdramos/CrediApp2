@@ -60,6 +60,27 @@ const sourceLabel = (item) => {
   return item.bank_account_alias || "";
 };
 
+// Desglose de por qué el neto a entregar (item.amount) es menor que el monto
+// solicitado: deducción, seguro adelantado, otros cargos y el saldo del crédito
+// anterior que se descontó en una renovación (lo que falta para cuadrar). Solo
+// se muestra el solicitado cuando hay algo descontado; los renglones en 0 se omiten.
+const deliveryBreakdown = (item) => {
+  const n = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  const solicitado = n(item.loan_amount);
+  const deduccion = n(item.loan_deduction);
+  const seguro = n(item.loan_insurance);
+  const otros = n(item.loan_other_charges);
+  const neto = n(item.amount);
+  const saldoAnterior = n(solicitado - deduccion - seguro - otros - neto);
+  if (!solicitado || solicitado <= neto + 0.01) return [];
+  const lines = [{ label: "Monto solicitado", value: solicitado }];
+  if (deduccion > 0) lines.push({ label: "Deducción", value: deduccion });
+  if (seguro > 0) lines.push({ label: "Seguro", value: seguro });
+  if (otros > 0) lines.push({ label: "Otros cargos", value: otros });
+  if (saldoAnterior > 0.01) lines.push({ label: "Saldo anterior descontado", value: saldoAnterior });
+  return lines;
+};
+
 // disbursed_at llega como "YYYY-MM-DD HH:mm:ss" en hora de Nicaragua (la
 // sesión MySQL está en -06:00), así que se muestra tal cual, sin convertir zona.
 const formatDisbursedAt = (value) => {
@@ -337,7 +358,16 @@ export default function PendingDeliveriesScreen() {
                 <Text style={styles.muted}>Crédito #{item.credit_code || item.loan_id} · </Text>
                 <CopyableId label="Cédula: " value={item.customer_identification} textStyle={styles.muted} />
               </View>
+              {/* Desglose: por qué el neto a entregar difiere del monto solicitado (deducciones, saldo anterior). */}
+              {deliveryBreakdown(item).map((line) => (
+                <Text key={line.label} style={styles.muted}>{line.label}: {money(line.value)}</Text>
+              ))}
               {!!sourceLabel(item) && <Text style={styles.muted}>{sourceLabel(item)}</Text>}
+              {Number(item.is_restructuring) === 1 && (
+                <Text style={{ color: COLORS.warning, fontWeight: "700" }}>
+                  Reestructuración: no se entrega dinero; el cliente firma los documentos del crédito nuevo.
+                </Text>
+              )}
               {!!formatDisbursedAt(item.disbursed_at) && (
                 <Text style={styles.muted}>Desembolsado: {formatDisbursedAt(item.disbursed_at)}</Text>
               )}
