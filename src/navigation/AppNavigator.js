@@ -11,6 +11,7 @@ import DayCloseScreen from "../screens/DayCloseScreen";
 import CashHandoffsScreen from "../screens/CashHandoffsScreen";
 import InactiveCustomersScreen from "../screens/InactiveCustomersScreen";
 import TeamProductivityScreen from "../screens/TeamProductivityScreen";
+import TeamHistoryScreen from "../screens/TeamHistoryScreen";
 import BranchDayScreen from "../screens/BranchDayScreen";
 import RoutesDayScreen from "../screens/RoutesDayScreen";
 import RouteMapScreen from "../screens/RouteMapScreen";
@@ -78,6 +79,7 @@ export default function AppNavigator() {
             <Stack.Screen name="CashHandoffs" component={CashHandoffsScreen} />
             <Stack.Screen name="InactiveCustomers" component={InactiveCustomersScreen} options={{ headerShown: true, title: "Clientes inactivos" }} />
             <Stack.Screen name="TeamProductivity" component={TeamProductivityScreen} />
+            <Stack.Screen name="TeamHistory" component={TeamHistoryScreen} />
             <Stack.Screen name="BranchDay" component={BranchDayScreen} />
             <Stack.Screen name="RoutesDay" component={RoutesDayScreen} />
             <Stack.Screen name="RouteMap" component={RouteMapScreen} />

@@ -63,6 +63,14 @@ export const getTeamProductivity = (token, { period, branch_id } = {}) => {
   return credimasterGet(`/api/collections/team-productivity${qs ? `?${qs}` : ""}`, token);
 };
 
+// Historial DIARIO de los cobradores del supervisor: cómo quedó cada cierre (cartera, mora, vencido).
+export const getTeamHistory = (token, { days, branch_id } = {}) => {
+  const qs = new URLSearchParams(
+    Object.entries({ days, branch_id }).filter(([, v]) => v !== undefined && v !== null && v !== ""),
+  ).toString();
+  return credimasterGet(`/api/collections/team-history${qs ? `?${qs}` : ""}`, token);
+};
+
 // Detalle de un cobrador (vista de supervisor): créditos en mora con su
 // categoría, visitas con verificación GPS y pagos del período — mismo
 // permiso y alcance de sucursales que getTeamProductivity.

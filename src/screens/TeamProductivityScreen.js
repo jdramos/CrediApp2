@@ -78,6 +78,15 @@ const styles = StyleSheet.create({
   periodBar: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs, alignItems: "center", paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm, backgroundColor: COLORS.bg },
   chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs, alignItems: "center" },
   chipsLabel: { color: COLORS.muted, fontSize: 12, marginRight: SPACING.xs },
+  historyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACING.sm,
+    backgroundColor: COLORS.primarySoft,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+  },
+  historyTitle: { color: COLORS.primary, fontWeight: "800" },
   tiles: { flexDirection: "row", gap: SPACING.sm },
   tile: { flex: 1, borderRadius: RADIUS.md, padding: SPACING.md },
   tileLabel: { fontSize: 12, fontWeight: "600" },
@@ -289,6 +298,14 @@ export default function TeamProductivityScreen() {
             </View>
           </>
         )}
+        <Pressable style={styles.historyBtn} onPress={() => navigation.navigate("TeamHistory", { base, view: view === "combined" ? "combined" : "separate" })}>
+          <MaterialCommunityIcons name="chart-line" size={20} color={COLORS.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.historyTitle}>Historial y comparación</Text>
+            <Text style={styles.muted}>Compará con ayer, la semana o el mes: ¿subió o bajó?</Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={20} color={COLORS.muted} />
+        </Pressable>
         <View style={styles.chipsRow}>
           <Text style={styles.chipsLabel}>Ordenar por</Text>
           {SORTS.map(([k, label]) => (
