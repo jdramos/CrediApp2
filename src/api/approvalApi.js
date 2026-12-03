@@ -1,4 +1,4 @@
-import { credimasterGet, credimasterPut } from "./credimasterClient";
+import { credimasterGet, credimasterPost, credimasterPut } from "./credimasterClient";
 
 // Bandeja de aprobación del usuario actual (el backend identifica al
 // aprobador por el token, no hace falta mandar el userId) — permiso
@@ -20,3 +20,10 @@ export const decideApproval = (token, approvalId, { status, amount, term, intere
 // decisión, comentario) — permiso aprobaciones.ver. Respuesta plana.
 export const getLoanApprovalHistory = (token, loanId) =>
   credimasterGet(`/api/approvals/${loanId}`, token);
+
+// Condiciones de la solicitud tal como las ve el aprobador (monto, plazo, tasa,
+// frecuencia, cargos: comisión, otros cargos, deducción y seguro; cuota estimada e
+// interés total). Con `{}` devuelve lo solicitado/vigente sin cambiar nada —
+// permiso aprobaciones.creditos.aprobar y ser el aprobador asignado.
+export const previewApprovalTerms = (token, approvalId, body = {}) =>
+  credimasterPost(`/api/approvals/${approvalId}/preview-terms`, body, token);

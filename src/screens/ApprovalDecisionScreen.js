@@ -5,10 +5,11 @@ import { Text, TextInput, Button, Chip, HelperText, Divider, IconButton } from "
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { SessionContext } from "../auth/SessionContext";
-import { decideApproval } from "../api/approvalApi";
+import { decideApproval, previewApprovalTerms } from "../api/approvalApi";
 import { getCurrentEvaluation } from "../api/customerEvaluationApi";
 import { getCustomerGuarantees } from "../api/guaranteesApi";
 import { money } from "../utils/format";
+import { ymdToDmy } from "../utils/date";
 import { COLORS } from "../theme/colors";
 import CopyableId from "../components/CopyableId";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
@@ -33,6 +34,22 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 },
   chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs, marginTop: SPACING.xs },
 });
+
+const REFERENCE_LABEL = { FAVORABLE: "Favorable", REGULAR: "Regular", DESFAVORABLE: "Desfavorable" };
+const BUREAU_LABEL = { LIMPIO: "Limpio", OBSERVADO: "Observado", NEGATIVO: "Negativo", NO_APLICA: "No aplica" };
+const METHODOLOGY_LABEL = { INDIVIDUAL: "Individual", GRUPAL: "Grupal", DESARROLLO_EMPRESARIAL: "Desarrollo empresarial", PERSONAL: "Personal" };
+const FREQUENCY_LABEL = { DAILY: "Diaria", WEEKLY: "Semanal", BIWEEKLY: "Quincenal", MONTHLY: "Mensual", DIARIO: "Diaria", SEMANAL: "Semanal", QUINCENAL: "Quincenal", MENSUAL: "Mensual" };
+
+// Una línea «etiqueta … valor» de las tarjetas de la solicitud.
+function Line({ label, value, color, bold }) {
+  if (value == null || value === "") return null;
+  return (
+    <View style={styles.row}>
+      <Text style={{ color: COLORS.muted, flexShrink: 1, paddingRight: SPACING.xs }}>{label}</Text>
+      <Text style={{ fontWeight: bold ? "800" : "600", color: color || COLORS.text, flexShrink: 1, textAlign: "right" }}>{value}</Text>
+    </View>
+  );
+}
 
 const subtypeLabel = (item) => {
   if (item.item_type === "LOAN") return item.item_subtype === "REESTRUCTURACION" ? "Reestructuración (crédito nuevo)" : "Solicitud nueva";
@@ -63,6 +80,17 @@ export default function ApprovalDecisionScreen() {
   const [evaluation, setEvaluation] = useState(null);
   const [guarantees, setGuarantees] = useState([]);
   const [loadingExtra, setLoadingExtra] = useState(false);
+  // Condiciones completas de la solicitud (cargos, cuota estimada, interés total).
+  const [terms, setTerms] = useState(null);
+
+  useEffect(() => {
+    if (!item?.approval_id || !canApprove) return undefined;
+    let alive = true;
+    previewApprovalTerms(session.token, item.approval_id, {})
+      .then((r) => { if (alive && r?.success !== false) setTerms(r); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [item?.approval_id, canApprove, session.token]);
 
   useEffect(() => {
     const customerId = item?.customer_id;
@@ -86,6 +114,8 @@ export default function ApprovalDecisionScreen() {
     };
   }, [item?.customer_id, session.token]);
 
+  const dedNow = Number((terms?.current?.charges?.deduction ?? terms?.requested?.charges?.deduction) || 0);
+  const amountNow = Number(terms?.current?.amount ?? terms?.requested?.amount ?? item?.requested_amount ?? 0);
   const guaranteesTotal = guarantees.reduce((sum, g) => sum + Number(g.value || 0), 0);
   const riskColor =
     evaluation?.risk_level === "ALTO"
@@ -163,23 +193,71 @@ export default function ApprovalDecisionScreen() {
           )}
 
           <View style={[styles.card, { marginTop: SPACING.md }]}>
+            <Text style={{ fontWeight: "700", color: COLORS.text, marginBottom: SPACING.xs }}>Cliente</Text>
             <View style={styles.row}>
               <Text style={{ color: COLORS.muted }}>Cédula del cliente</Text>
               <CopyableId value={item.customer_identification} textStyle={{ fontWeight: "600" }} />
             </View>
-            <View style={styles.row}>
-              <Text style={{ color: COLORS.muted }}>Plazo solicitado</Text>
-              <Text style={{ fontWeight: "600" }}>{item.requested_term ?? "-"} cuotas</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={{ color: COLORS.muted }}>Tasa solicitada</Text>
-              <Text style={{ fontWeight: "600" }}>{item.requested_interest_rate ?? "-"}%</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={{ color: COLORS.muted }}>Límite de tu aprobación</Text>
-              <Text style={{ fontWeight: "600" }}>{item.approver_limit_amount != null ? money(item.approver_limit_amount) : "Sin límite"}</Text>
-            </View>
+            <Line label="Teléfono" value={item.customer_phone} />
+            <Line label="Dirección" value={item.customer_address} />
+            <Line
+              label="Historial"
+              value={item.prior_loans === 0 ? "Cliente nuevo" : item.prior_loans > 0 ? `${item.prior_loans} crédito(s) anterior(es)` : null}
+              color={item.prior_loans === 0 ? COLORS.warning : undefined}
+            />
           </View>
+
+          <View style={[styles.card, { marginTop: SPACING.md }]}>
+            <Text style={{ fontWeight: "700", color: COLORS.text, marginBottom: SPACING.xs }}>Condiciones de la solicitud</Text>
+            <Line label="Producto" value={item.product_name} />
+            <Line label="Monto solicitado" value={money(item.requested_amount)} bold />
+            {terms && Number(terms.current?.amount) !== Number(terms.requested?.amount) && (
+              <Line label="Monto vigente (aprobador anterior)" value={money(terms.current.amount)} />
+            )}
+            <Line label="Plazo" value={`${terms?.requested?.term ?? item.requested_term ?? "-"} cuotas`} />
+            <Line
+              label="Frecuencia de pago"
+              value={item.frequency_name || FREQUENCY_LABEL[String(terms?.requested?.frequency || "").toUpperCase()] || terms?.requested?.frequency}
+            />
+            <Line label="Tasa mensual" value={`${terms?.requested?.rate ?? item.requested_interest_rate ?? "-"}%`} />
+            {terms?.requested?.estimate && (
+              <>
+                <Line
+                  label="Cuota estimada"
+                  value={`${money(terms.requested.estimate.installment)} × ${terms.requested.estimate.payments}`}
+                  bold
+                />
+                <Line label="Interés total del crédito" value={money(terms.requested.estimate.total_interest)} />
+              </>
+            )}
+            <Line
+              label="Primera cuota"
+              value={terms?.requested?.first_payment_date ? ymdToDmy(terms.requested.first_payment_date) : terms?.suggested_first_payment_date ? `${ymdToDmy(terms.suggested_first_payment_date)} (sugerida)` : null}
+            />
+            <Line label="Fecha de la solicitud" value={item.loan_date ? ymdToDmy(String(item.loan_date).slice(0, 10)) : null} />
+            <Line label="Límite de tu aprobación" value={item.approver_limit_amount != null ? money(item.approver_limit_amount) : "Sin límite"} />
+            <Line label="Promotor" value={item.promoter_name} />
+            <Line label="Registró" value={item.created_by_name} />
+          </View>
+
+          {terms?.requested?.charges && (
+            <View style={[styles.card, { marginTop: SPACING.md }]}>
+              <Text style={{ fontWeight: "700", color: COLORS.text, marginBottom: SPACING.xs }}>Cargos y monto a entregar</Text>
+              <Line label="Comisión" value={money(terms.current?.charges?.fee ?? terms.requested.charges.fee)} />
+              <Line label="Otros cargos" value={money(terms.current?.charges?.other_charges ?? terms.requested.charges.other_charges)} />
+              <Line label="Seguro" value={money(terms.current?.charges?.insurance ?? terms.requested.charges.insurance)} />
+              <Line
+                label="Deducción al desembolsar"
+                value={dedNow > 0 ? money(dedNow) : "Sin deducción"}
+                color={dedNow > 0 ? undefined : COLORS.warning}
+              />
+              <Line
+                label="Monto a entregar (monto − deducción)"
+                value={money(amountNow - dedNow)}
+                bold
+              />
+            </View>
+          )}
 
           {/* Evaluación financiera del cliente — para decidir la aprobación. */}
           <View style={[styles.card, { marginTop: SPACING.md }]}>
@@ -215,6 +293,22 @@ export default function ApprovalDecisionScreen() {
                   <Text style={{ color: COLORS.muted }}>Cuota propuesta</Text>
                   <Text style={{ fontWeight: "600" }}>{money(evaluation.proposed_installment)}</Text>
                 </View>
+                <Line label="Capacidad de pago (veces la cuota)" value={evaluation.payment_capacity_ratio != null ? Number(evaluation.payment_capacity_ratio).toFixed(2) : null} />
+                <Line label="Endeudamiento" value={evaluation.indebtedness_ratio != null ? `${(Number(evaluation.indebtedness_ratio) * 100).toFixed(0)} %` : null} />
+                <Line label="Metodología" value={METHODOLOGY_LABEL[evaluation.methodology] || evaluation.methodology} />
+                <Line label="Años en el negocio" value={evaluation.years_in_business != null ? String(Number(evaluation.years_in_business)) : null} />
+                <Line label="Ventas mensuales" value={Number(evaluation.monthly_sales) > 0 ? money(evaluation.monthly_sales) : null} />
+                <Line label="Valor del inventario" value={Number(evaluation.inventory_value) > 0 ? money(evaluation.inventory_value) : null} />
+                <Line label="Referencias" value={REFERENCE_LABEL[evaluation.references_result] || evaluation.references_result} />
+                <Line label="Central de riesgo" value={BUREAU_LABEL[evaluation.bureau_result] || evaluation.bureau_result} />
+                <Line label="Fecha de la evaluación" value={evaluation.evaluation_date ? ymdToDmy(String(evaluation.evaluation_date).slice(0, 10)) : null} />
+                {Array.isArray(evaluation.concept_values) && evaluation.concept_values.filter((c) => Number(c.value) > 0).length > 0 && (
+                  <Text style={{ fontWeight: "700", color: COLORS.muted, fontSize: 12, marginTop: SPACING.xs }}>DETALLE</Text>
+                )}
+                {(evaluation.concept_values || []).filter((c) => Number(c.value) > 0).map((c) => (
+                  <Line key={c.concept_key} label={c.concept_label || c.concept_key} value={money(c.value)} />
+                ))}
+                {!!evaluation.analyst_comment && <Line label="Comentario del analista" value={evaluation.analyst_comment} />}
               </>
             ) : (
               <Text style={{ color: COLORS.muted }}>Este cliente no tiene evaluación financiera registrada.</Text>
@@ -229,6 +323,9 @@ export default function ApprovalDecisionScreen() {
                 <Text style={{ fontWeight: "700", color: COLORS.primary }}>{money(guaranteesTotal)}</Text>
               )}
             </View>
+            {guarantees.length > 0 && Number(item.requested_amount) > 0 && (
+              <Line label="Cobertura (garantías ÷ monto)" value={`${(guaranteesTotal / Number(item.requested_amount)).toFixed(2)} veces`} />
+            )}
             {loadingExtra && guarantees.length === 0 ? (
               <ActivityIndicator style={{ alignSelf: "flex-start", marginVertical: SPACING.xs }} />
             ) : guarantees.length > 0 ? (
