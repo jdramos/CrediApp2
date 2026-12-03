@@ -182,6 +182,9 @@ function Tile({ label, value, tone }) {
   );
 }
 
+// «94 clientes» / «1 crédito».
+const plural = (n, word) => `${n ?? 0} ${word}${Number(n) === 1 ? "" : "s"}`;
+
 const effColor = (pct) => (pct >= 80 ? COLORS.success : pct >= 50 ? COLORS.warning : COLORS.danger);
 
 // Vista de SUPERVISOR: ranking de los cobradores de las sucursales del
@@ -428,9 +431,8 @@ export default function TeamProductivityScreen() {
             </View>
             {!!r.branch_name && <Text style={styles.muted}>{r.branch_name}</Text>}
 
-            {r.customers_count != null && <Row label="Total clientes" value={String(r.customers_count)} />}
-            <Row label="Total cartera" value={money(r.principal_balance)} />
-            <Row label="Cobrado" value={money(r.collected_amount)} color={COLORS.success} />
+            <Row label={`Total cartera (${plural(r.customers_count ?? r.loans_count, r.customers_count != null ? "cliente" : "crédito")})`} value={money(r.principal_balance)} />
+            <Row label={`Cobrado (${plural(r.payments_count, "pago")})`} value={money(r.collected_amount)} color={COLORS.success} />
             <Row label="Meta" value={money(r.goal_amount)} />
             {r.effectiveness_pct != null && (
               <>
@@ -445,11 +447,10 @@ export default function TeamProductivityScreen() {
                 </View>
               </>
             )}
-            <Row label="Créditos / en mora" value={`${r.loans_count} / ${f.moraLoans + (f.expired != null ? f.expiredLoans : 0)}`} />
-            <Row label={`${view === "combined" && hasAmounts ? "Total mora + vencido" : "Total mora"}${capOnly}`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
+            <Row label={`${view === "combined" && hasAmounts ? "Total mora + vencido" : "Total mora"}${capOnly} (${plural(f.moraLoans, "crédito")})`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
             {f.expired != null && (
               <Row
-                label={`Total vencido (${f.expiredLoans} crédito${f.expiredLoans === 1 ? "" : "s"})${capOnly}`}
+                label={`Total vencido${capOnly} (${plural(f.expiredLoans, "crédito")})`}
                 value={money(f.expired)}
                 color={f.expired > 0 ? COLORS.warning : undefined}
               />
