@@ -25,8 +25,8 @@ const PERIODS = [
 
 // Cómo ver la mora: base (solo capital o capital + interés) y si mora y plazo vencido van separados o combinados.
 const BASES = [
-  ["capital", "Capital"],
-  ["total", "Capital + interés"],
+  ["capital", "Solo principal"],
+  ["total", "Principal + interés"],
 ];
 const VIEWS = [
   ["separate", "Mora y vencido aparte"],
@@ -240,6 +240,8 @@ export default function TeamProductivityScreen() {
   // Mora y cartera vencida se ven por separado, salvo que el supervisor elija juntarlas.
   const view = viewSel || "separate";
   const fig = useCallback((src) => moraFigures(src, src?.amounts, base, view), [base, view]);
+  // Saldo de cartera según lo elegido: solo principal o principal + interés (servidor viejo: solo principal).
+  const portfolioOf = useCallback((x) => (base === "capital" ? x.principal_balance : x.total_balance ?? x.principal_balance), [base]);
 
   // Solo se ofrecen los órdenes que se ven en pantalla: «Vencida» si hay cartera vencida aparte de la mora,
   // «Efectivo» si la empresa muestra el efectivo sin entregar.
@@ -254,16 +256,15 @@ export default function TeamProductivityScreen() {
   const ranked = useMemo(() => {
     const rows = [...(data?.data || [])];
     if (sortKey === "effectiveness") rows.sort((a, b) => (b.effectiveness_pct ?? -1) - (a.effectiveness_pct ?? -1));
-    else if (sortKey === "portfolio") rows.sort((a, b) => b.principal_balance - a.principal_balance);
+    else if (sortKey === "portfolio") rows.sort((a, b) => portfolioOf(b) - portfolioOf(a));
     else if (sortKey === "overdue") rows.sort((a, b) => fig(b).mora - fig(a).mora);
     else if (sortKey === "expired") rows.sort((a, b) => (fig(b).expired || 0) - (fig(a).expired || 0));
     else if (sortKey === "custody") rows.sort((a, b) => (b.custody_pending ?? -1) - (a.custody_pending ?? -1));
     else rows.sort((a, b) => b.collected_amount - a.collected_amount);
     return rows;
-  }, [data, sortKey, fig]);
+  }, [data, sortKey, fig, portfolioOf]);
 
   const s = data?.summary;
-  const capOnly = base === "capital" ? " (capital)" : "";
   const sf = s ? fig(s) : null;
   const moraWord = view === "combined" && hasAmounts ? "Mora + vencido" : "En mora";
   const flagged = (data?.data || []).filter((r) => r.visit_alert?.flagged);
@@ -309,6 +310,11 @@ export default function TeamProductivityScreen() {
               ))}
             </View>
           </>
+        )}
+        {hasAmounts && (
+          <Text style={styles.muted}>
+            {base === "capital" ? "Los saldos se muestran solo en principal." : "Los saldos se muestran en principal + interés."}
+          </Text>
         )}
         <Pressable style={styles.historyBtn} onPress={() => navigation.navigate("TeamHistory", { base, view: view === "combined" ? "combined" : "separate" })}>
           <MaterialCommunityIcons name="chart-line" size={20} color={COLORS.primary} />
@@ -395,11 +401,11 @@ export default function TeamProductivityScreen() {
                 value={s.effectiveness_pct != null ? `${s.effectiveness_pct}%` : "—"}
                 tone={s.effectiveness_pct != null && s.effectiveness_pct >= 80 ? "success" : "warning"}
               />
-              <Tile label={`${moraWord}${capOnly}`} value={money(sf.mora)} tone="danger" />
+              <Tile label={`${moraWord}`} value={money(sf.mora)} tone="danger" />
             </View>
             <View style={styles.tiles}>
               <Tile label="Meta de cobro" value={money(s.total_goal)} tone="primary" />
-              {sf.expired != null && <Tile label={`Cartera vencida${capOnly}`} value={money(sf.expired)} tone="warning" />}
+              {sf.expired != null && <Tile label={`Cartera vencida`} value={money(sf.expired)} tone="warning" />}
             </View>
           </>
         )}
@@ -434,7 +440,7 @@ export default function TeamProductivityScreen() {
             </View>
             {!!r.branch_name && <Text style={styles.muted}>{r.branch_name}</Text>}
 
-            <Row label={`Total cartera (${plural(r.customers_count ?? r.loans_count, r.customers_count != null ? "cliente" : "crédito")})`} value={money(r.principal_balance)} />
+            <Row label={`Total cartera (${plural(r.customers_count ?? r.loans_count, r.customers_count != null ? "cliente" : "crédito")})`} value={money(portfolioOf(r))} />
             <Row label={`Cobrado (${plural(r.payments_count, "pago")})`} value={money(r.collected_amount)} color={COLORS.success} />
             <Row
               label={r.effectiveness_pct != null ? `Meta (${r.effectiveness_pct}% de avance)` : "Meta"}
@@ -452,10 +458,10 @@ export default function TeamProductivityScreen() {
                 </View>
               </>
             )}
-            <Row label={`${view === "combined" && hasAmounts ? "Total mora + vencido" : "Total mora"}${capOnly} (${plural(f.moraLoans, "crédito")})`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
+            <Row label={`${view === "combined" && hasAmounts ? "Total mora + vencido" : "Total mora"} (${plural(f.moraLoans, "crédito")})`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
             {f.expired != null && (
               <Row
-                label={`Total cartera vencida${capOnly} (${plural(f.expiredLoans, "crédito")})`}
+                label={`Total cartera vencida (${plural(f.expiredLoans, "crédito")})`}
                 value={money(f.expired)}
                 color={f.expired > 0 ? COLORS.warning : undefined}
               />

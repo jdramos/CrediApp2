@@ -22,8 +22,8 @@ const COMPARES = [
   ["month", "Mes anterior", "hace un mes"],
 ];
 const BASES = [
-  ["capital", "Capital"],
-  ["total", "Capital + interés"],
+  ["capital", "Solo principal"],
+  ["total", "Principal + interés"],
 ];
 const VIEWS = [
   ["separate", "Mora y vencido aparte"],
@@ -189,7 +189,7 @@ export default function TeamHistoryScreen() {
 
   const base = baseSel || (data?.mora_config?.include_interest === false ? "capital" : "total");
   const view = viewSel || "separate";
-  const capOnly = base === "capital" ? " (capital)" : "";
+  const capOnly = base === "capital" ? " (principal)" : " (principal + interés)";
   const modeInfo = COMPARES.find(([k]) => k === mode);
 
   const collectors = useMemo(() => data?.collectors || [], [data]);
