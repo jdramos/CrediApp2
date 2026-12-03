@@ -1,26 +1,36 @@
 import React, { useCallback, useContext, useMemo, useRef, useState } from "react";
 import { View, StyleSheet, FlatList } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Text, Card, Button, ActivityIndicator, HelperText, IconButton, Portal, Modal, Chip, Searchbar } from "react-native-paper";
+import { Text, Card, Button, ActivityIndicator, HelperText, IconButton, Portal, Modal, Chip, Searchbar, TextInput, Switch } from "react-native-paper";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { SessionContext } from "../auth/SessionContext";
-import { getLoansToDisburse, getDeliveryAgents, disburseLoan, getLoanDetail } from "../api/loanApi";
+import {
+  getLoansToDisburse,
+  getDeliveryAgents,
+  disburseLoan,
+  getLoanDetail,
+  getActiveCashRegisters,
+  getActiveBankAccounts,
+} from "../api/loanApi";
 import { getSessionModules } from "../api/financeApi";
 import { isNetworkError } from "../api/credimasterClient";
 import { confirmAction } from "../utils/confirm";
 import { money } from "../utils/format";
+import { getCountryProfile } from "../utils/countryProfile";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
 import useKeyboardModalStyle from "../components/useKeyboardModalStyle";
+import DenominationCounter, { countTotal, cleanCounts } from "../components/DenominationCounter";
 
-// «Desembolsar créditos» (dueño 03/12/2026): lo mismo que el botón de la
-// billetera en la lista de créditos de la web (LoanListDataTable): créditos
-// aprobados sin desembolsar; se elige la forma (si la empresa no tiene Caja ni
-// Bancos) y quién le entrega el dinero al cliente — el mismo usuario puede
-// elegirse y después confirmar la entrega en «Mis entregas pendientes».
-// Necesita señal: el servidor valida el día abierto, la remesa y el cliente.
+// «Desembolsar créditos» (dueño 03/12/2026): lo mismo que la web — créditos
+// aprobados sin desembolsar; se elige la forma, de dónde sale el dinero (la
+// caja o fondo de campo, la cuenta bancaria y el cheque; o solo la forma si la
+// empresa no tiene Caja ni Bancos) y quién se lo entrega al cliente. El mismo
+// usuario puede elegirse («Yo lo entrego») y confirmar la entrega en «Mis
+// entregas pendientes». Necesita señal: el servidor valida el día abierto, el
+// turno de caja, el cheque y el cliente.
 
 const norm = (v) =>
   String(v ?? "")
@@ -36,29 +46,33 @@ const METHODS = [
 ];
 const METHOD_LABEL = Object.fromEntries(METHODS);
 
+// Módulos opcionales por invitación (igual que el backend): con enabled_modules null no vienen.
+const OPT_IN_MODULES = ["purchases", "portfolio_reports"];
+export const moduleOn = (modules, key) =>
+  modules === null || modules === undefined ? !OPT_IN_MODULES.includes(key) : Array.isArray(modules) && modules.includes(key);
+
 const ymdToDmy = (v) => {
   const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 };
 
-// Sin Caja ni Bancos (paquete Cartera y Cobranza) se desembolsa directo,
-// eligiendo solo la forma. enabled_modules null = todos los módulos.
-export const isDirectDisbursement = (modules) =>
-  Array.isArray(modules) && !modules.includes("caja") && !modules.includes("banks");
-
-// Lo que la app no puede hacer y hay que hacer en la web (null = se puede aquí).
-export const webOnlyReason = (loan, direct) => {
+// Lo que la app no hace y queda en la web (null = se puede aquí).
+export const webOnlyReason = (loan) => {
   if (loan.backdated_disbursement_date) {
     return `Ya entregado el ${ymdToDmy(loan.backdated_disbursement_date)}: se registra en la web («Registrar entrega anterior»).`;
   }
   if (loan.modification_parent_loan_id && !loan.disbursement_method) {
     return "Renovación o reestructuración: se desembolsa en la web (cancela el crédito anterior).";
   }
-  if (!direct && !loan.disbursement_method) {
-    return "Falta elegir la forma de desembolso (Caja o Bancos) en la web.";
-  }
   return null;
 };
+
+// Cajas para desembolsar en efectivo: las de oficina y el fondo de campo del
+// responsable de la entrega (register_type CAMPO, custodian_user_id = él).
+const isFieldRegister = (r) => r?.register_type === "CAMPO";
+export const disbursementRegisters = (registers = [], agentId = null) =>
+  registers.filter((r) => !isFieldRegister(r) || (agentId != null && Number(r.custodian_user_id) === Number(agentId)));
+const registerLabel = (r) => (isFieldRegister(r) && !/campo/i.test(r.name || "") ? `${r.name} (fondo de campo)` : r?.name || "");
 
 // Neto a entregar, igual que el diálogo de la web: monto aprobado menos la
 // deducción y el seguro que se cobra al desembolsar.
@@ -93,18 +107,42 @@ const styles = StyleSheet.create({
   empty: { textAlign: "center", color: COLORS.muted, marginTop: SPACING.xl, paddingHorizontal: SPACING.xl },
   modal: { backgroundColor: COLORS.card, margin: SPACING.lg, borderRadius: RADIUS.lg, padding: SPACING.md },
   label: { color: COLORS.text, fontWeight: "700", marginTop: SPACING.md },
+  hint: { color: COLORS.muted, fontSize: 12, marginTop: SPACING.xs },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.xs, marginTop: SPACING.xs },
+  input: { backgroundColor: COLORS.card, marginTop: SPACING.sm },
 });
+
+const SelectChips = ({ options, value, onChange, labelOf, icon }) => (
+  <View style={styles.chips}>
+    {options.map((o) => {
+      const on = String(value ?? "") === String(o.id);
+      return (
+        <Chip
+          key={o.id}
+          icon={icon}
+          selected={on}
+          onPress={() => onChange(o.id)}
+          style={{ backgroundColor: on ? COLORS.primarySoft : COLORS.bg }}
+        >
+          {labelOf(o)}
+        </Chip>
+      );
+    })}
+  </View>
+);
 
 export default function DisburseLoansScreen() {
   const modalStyle = useKeyboardModalStyle(styles.modal);
   const navigation = useNavigation();
   const { session } = useContext(SessionContext);
   const myId = Number(session?.user?.id);
+  const country = useMemo(() => getCountryProfile(session?.tenant), [session?.tenant]);
 
   const [loans, setLoans] = useState([]);
-  const [direct, setDirect] = useState(false);
+  const [modules, setModules] = useState(null);
   const [agents, setAgents] = useState([]);
+  const [registers, setRegisters] = useState([]);
+  const [bankAccounts, setBankAccounts] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -112,11 +150,20 @@ export default function DisburseLoansScreen() {
 
   const [active, setActive] = useState(null); // crédito (con detalle) a desembolsar
   const [method, setMethod] = useState("EFECTIVO");
+  const [cashRegisterId, setCashRegisterId] = useState(null);
+  const [bankAccountId, setBankAccountId] = useState(null);
+  const [checkNumber, setCheckNumber] = useState("");
+  const [beneficiary, setBeneficiary] = useState("");
+  const [countOn, setCountOn] = useState(false);
+  const [counts, setCounts] = useState({});
   const [agentId, setAgentId] = useState(null);
   const [showAllAgents, setShowAllAgents] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
   const savingRef = useRef(false);
+
+  const cajaOn = moduleOn(modules, "caja");
+  const banksOn = moduleOn(modules, "banks");
 
   const visibleLoans = useMemo(() => {
     const words = norm(search).split(/\s+/).filter(Boolean);
@@ -136,9 +183,17 @@ export default function DisburseLoansScreen() {
         getSessionModules(session.token).catch(() => null),
         getDeliveryAgents(session.token).catch(() => null),
       ]);
+      const mods = modulesRes?.data?.enabled_modules ?? null;
       setLoans(loansRes?.data || []);
-      setDirect(isDirectDisbursement(modulesRes?.data?.enabled_modules ?? null));
+      setModules(mods);
       setAgents(agentsRes?.data || []);
+      // Cajas y cuentas solo si la empresa tiene el módulo (sin permiso de verlas, la lista queda vacía y se avisa).
+      const [regsRes, banksRes] = await Promise.all([
+        moduleOn(mods, "caja") ? getActiveCashRegisters(session.token).catch(() => null) : null,
+        moduleOn(mods, "banks") ? getActiveBankAccounts(session.token).catch(() => null) : null,
+      ]);
+      setRegisters(regsRes?.data || []);
+      setBankAccounts(banksRes?.data || []);
     } catch (e) {
       setError(isNetworkError(e) ? "Necesitás señal para ver y desembolsar créditos." : e?.message ?? "Error cargando los créditos aprobados");
     } finally {
@@ -148,13 +203,45 @@ export default function DisburseLoansScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  const regsForAgent = useMemo(() => disbursementRegisters(registers, agentId), [registers, agentId]);
+
+  const pickAgent = (id) => {
+    setAgentId(id);
+    // El fondo de campo de otro desembolsador ya no sirve.
+    const sel = registers.find((r) => String(r.id) === String(cashRegisterId));
+    if (isFieldRegister(sel) && Number(sel.custodian_user_id) !== Number(id)) setCashRegisterId(null);
+  };
+
+  const pickBank = (id) => {
+    setBankAccountId(id);
+    const acc = bankAccounts.find((b) => String(b.id) === String(id));
+    if (method === "CHEQUE" && acc) setCheckNumber(acc.next_check_number ? String(acc.next_check_number) : "");
+  };
+
+  const pickMethod = (m) => {
+    setMethod(m);
+    if (m === "CHEQUE") {
+      const acc = bankAccounts.find((b) => String(b.id) === String(bankAccountId));
+      if (acc && !checkNumber) setCheckNumber(acc.next_check_number ? String(acc.next_check_number) : "");
+    }
+  };
+
   const openDisburse = async (item) => {
     setNotice(null);
     setModalError("");
     setMethod("EFECTIVO");
+    setBankAccountId(bankAccounts.length === 1 ? bankAccounts[0].id : null);
+    setCheckNumber("");
+    setBeneficiary("");
+    setCountOn(false);
+    setCounts({});
     setShowAllAgents(false);
     // Por omisión lo entrega quien desembolsa, si puede entregar.
-    setAgentId(agents.some((u) => Number(u.id) === myId) ? myId : null);
+    const self = agents.some((u) => Number(u.id) === myId) ? myId : null;
+    setAgentId(self);
+    // Si hay una sola caja para ese responsable, ya queda elegida.
+    const regs = disbursementRegisters(registers, self);
+    setCashRegisterId(regs.length === 1 ? regs[0].id : null);
     setActive(item);
     try {
       const res = await getLoanDetail(session.token, item.id);
@@ -164,13 +251,28 @@ export default function DisburseLoansScreen() {
     }
   };
 
+  const needsSource = !!active && !active.disbursement_method;
+  const usesCaja = needsSource && method === "EFECTIVO" && cajaOn;
+  const usesBank = needsSource && method !== "EFECTIVO" && banksOn;
+
   const submit = async () => {
     if (savingRef.current || !active) return;
     savingRef.current = true;
     try {
       setSaving(true);
       setModalError("");
-      await disburseLoan(session.token, active, { method, deliveryAgentId: agentId, direct });
+      const denominations = usesCaja && countOn ? { NIO: cleanCounts(counts) } : undefined;
+      await disburseLoan(session.token, active, {
+        deliveryAgentId: agentId,
+        source: {
+          method,
+          cashRegisterId: usesCaja ? cashRegisterId : null,
+          bankAccountId: usesBank ? bankAccountId : null,
+          checkNumber: usesBank && method === "CHEQUE" ? checkNumber.trim() : null,
+          beneficiaryName: usesBank && method === "CHEQUE" ? beneficiary.trim() : null,
+          denominations,
+        },
+      });
       const mine = Number(agentId) === myId;
       setNotice({
         mine,
@@ -181,6 +283,8 @@ export default function DisburseLoansScreen() {
       setActive(null);
       load();
     } catch (e) {
+      // La caja lleva inventario de billetes o la empresa exige el conteo: se abre el conteo.
+      if (/^(INVENTORY_COUNT_REQUIRED|COUNT_REQUIRED)$/.test(e?.data?.code || "")) setCountOn(true);
       setModalError(isNetworkError(e) ? "Sin señal: no se desembolsó. Intentá de nuevo con señal." : e?.message ?? "No se pudo desembolsar el crédito");
     } finally {
       savingRef.current = false;
@@ -189,14 +293,19 @@ export default function DisburseLoansScreen() {
   };
 
   const confirmDisburse = () => {
-    if (!agentId) {
-      setModalError("Elegí quién le va a entregar el dinero al cliente.");
-      return;
-    }
+    if (!agentId) return setModalError("Elegí quién le va a entregar el dinero al cliente.");
+    if (usesCaja && !cashRegisterId) return setModalError("Elegí la caja de donde sale el efectivo.");
+    if (usesBank && !bankAccountId) return setModalError("Elegí la cuenta bancaria.");
+    if (usesBank && method === "CHEQUE" && !checkNumber.trim()) return setModalError("Escribí el número de cheque.");
     const { net } = netBreakdown(active);
+    const from = usesCaja
+      ? ` desde ${registerLabel(registers.find((r) => String(r.id) === String(cashRegisterId)) || {})}`
+      : usesBank
+        ? ` desde ${bankAccounts.find((b) => String(b.id) === String(bankAccountId))?.account_alias || "la cuenta"}`
+        : "";
     confirmAction(
       "Desembolsar crédito",
-      `¿Desembolsar ${money(net)} a ${active?.customer_name}? El crédito queda desembolsado con su plan final.`,
+      `¿Desembolsar ${money(net)} a ${active?.customer_name}${from}? El crédito queda desembolsado con su plan final.`,
       submit,
       { confirmText: "Desembolsar" },
     );
@@ -205,7 +314,6 @@ export default function DisburseLoansScreen() {
   const me = agents.find((u) => Number(u.id) === myId);
   const others = agents.filter((u) => Number(u.id) !== myId);
   const shownOthers = showAllAgents || others.length <= 6 ? others : others.filter((u) => Number(u.id) === Number(agentId));
-  const needsMethod = !!active && direct && !active.disbursement_method;
   const bd = netBreakdown(active);
 
   return (
@@ -258,7 +366,7 @@ export default function DisburseLoansScreen() {
             </Text>
           }
           renderItem={({ item }) => {
-            const webOnly = webOnlyReason(item, direct);
+            const webOnly = webOnlyReason(item);
             return (
               <Card style={styles.row}>
                 <View style={styles.rowTop}>
@@ -299,7 +407,7 @@ export default function DisburseLoansScreen() {
 
       <Portal>
         <Modal visible={!!active} onDismiss={() => !saving && setActive(null)} contentContainerStyle={modalStyle}>
-          <KeyboardAwareScroll style={{ maxHeight: 560 }}>
+          <KeyboardAwareScroll style={{ maxHeight: 600 }}>
             <Text variant="titleMedium" style={{ fontWeight: "800", color: COLORS.text }}>Desembolsar crédito</Text>
             <Text style={{ color: COLORS.muted, marginTop: 2 }}>
               {withCode(active?.customer_name, active?.customer_code)} · #{active?.credit_code || active?.id}
@@ -312,28 +420,25 @@ export default function DisburseLoansScreen() {
               <Text style={{ color: COLORS.text, fontWeight: "800" }}>Neto a entregar: {money(bd.net)}</Text>
             )}
 
-            {needsMethod ? (
+            {needsSource ? (
               <>
                 <Text style={styles.label}>Forma de desembolso</Text>
-                <View style={styles.chips}>
-                  {METHODS.map(([code, label]) => (
-                    <Chip
-                      key={code}
-                      selected={method === code}
-                      onPress={() => setMethod(code)}
-                      style={{ backgroundColor: method === code ? COLORS.primarySoft : COLORS.bg }}
-                    >
-                      {label}
-                    </Chip>
-                  ))}
-                </View>
+                <SelectChips
+                  options={METHODS.map(([id, label]) => ({ id, label }))}
+                  value={method}
+                  onChange={pickMethod}
+                  labelOf={(o) => o.label}
+                />
+                {cajaOn && !banksOn && method !== "EFECTIVO" && (
+                  <Text style={styles.hint}>
+                    La empresa no tiene el módulo de Bancos: el {method === "CHEQUE" ? "cheque" : "pago por transferencia"} solo queda registrado como forma de desembolso.
+                  </Text>
+                )}
               </>
             ) : (
-              !!active?.disbursement_method && (
-                <Text style={{ color: COLORS.muted, marginTop: SPACING.sm }}>
-                  Forma: {METHOD_LABEL[active.disbursement_method] || active.disbursement_method}
-                </Text>
-              )
+              <Text style={{ color: COLORS.muted, marginTop: SPACING.sm }}>
+                Forma: {METHOD_LABEL[active?.disbursement_method] || active?.disbursement_method} (ya registrada)
+              </Text>
             )}
 
             <Text style={styles.label}>¿Quién le va a entregar el dinero al cliente?</Text>
@@ -347,7 +452,7 @@ export default function DisburseLoansScreen() {
                 <Chip
                   icon="account-check-outline"
                   selected={Number(agentId) === myId}
-                  onPress={() => setAgentId(myId)}
+                  onPress={() => pickAgent(myId)}
                   style={{ backgroundColor: Number(agentId) === myId ? COLORS.primarySoft : COLORS.bg }}
                 >
                   Yo lo entrego
@@ -357,7 +462,7 @@ export default function DisburseLoansScreen() {
                 <Chip
                   key={u.id}
                   selected={Number(agentId) === Number(u.id)}
-                  onPress={() => setAgentId(Number(u.id))}
+                  onPress={() => pickAgent(Number(u.id))}
                   style={{ backgroundColor: Number(agentId) === Number(u.id) ? COLORS.primarySoft : COLORS.bg }}
                 >
                   {agentLabel(u)}
@@ -370,9 +475,79 @@ export default function DisburseLoansScreen() {
               </Button>
             )}
             {!me && agents.length > 0 && (
-              <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: SPACING.xs }}>
-                Tu usuario no tiene permiso para entregar desembolsos: elegí a otra persona.
-              </Text>
+              <Text style={styles.hint}>Tu usuario no tiene permiso para entregar desembolsos: elegí a otra persona.</Text>
+            )}
+
+            {usesCaja && (
+              <>
+                <Text style={styles.label}>Caja</Text>
+                {regsForAgent.length ? (
+                  <SelectChips options={regsForAgent} value={cashRegisterId} onChange={setCashRegisterId} labelOf={registerLabel} icon="cash-register" />
+                ) : (
+                  <Text style={{ color: COLORS.danger, marginTop: SPACING.xs }}>
+                    No hay cajas activas que puedas usar (o tu usuario no tiene permiso para ver Caja).
+                  </Text>
+                )}
+                <Text style={styles.hint}>Si el responsable de la entrega tiene fondo de campo, puede salir de él.</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: SPACING.sm }}>
+                  <Text style={{ color: COLORS.text, flex: 1 }}>Contar los billetes que salen de la caja</Text>
+                  <Switch value={countOn} onValueChange={setCountOn} />
+                </View>
+                {countOn && (
+                  <View style={{ marginTop: SPACING.xs }}>
+                    <DenominationCounter
+                      symbol={country.currency.symbol}
+                      denominations={country.denominations}
+                      counts={counts}
+                      onChange={setCounts}
+                    />
+                    <Text style={[styles.hint, { color: Math.abs(countTotal(counts) - bd.net) < 0.01 ? COLORS.text : COLORS.danger }]}>
+                      Contado: {money(countTotal(counts))} · Neto: {money(bd.net)}
+                    </Text>
+                  </View>
+                )}
+              </>
+            )}
+
+            {usesBank && (
+              <>
+                <Text style={styles.label}>Cuenta bancaria</Text>
+                {bankAccounts.length ? (
+                  <SelectChips
+                    options={bankAccounts}
+                    value={bankAccountId}
+                    onChange={pickBank}
+                    labelOf={(b) => `${b.account_alias} (${b.currency_symbol || ""} ${Number(b.current_balance || 0).toLocaleString("es-NI")})`}
+                    icon="bank-outline"
+                  />
+                ) : (
+                  <Text style={{ color: COLORS.danger, marginTop: SPACING.xs }}>
+                    No hay cuentas bancarias activas (o tu usuario no tiene permiso para ver Bancos).
+                  </Text>
+                )}
+                {method === "CHEQUE" && (
+                  <>
+                    <TextInput
+                      mode="outlined"
+                      label="Número de cheque"
+                      value={checkNumber}
+                      onChangeText={setCheckNumber}
+                      keyboardType="number-pad"
+                      style={styles.input}
+                      outlineStyle={{ borderRadius: RADIUS.md }}
+                    />
+                    <TextInput
+                      mode="outlined"
+                      label="Beneficiario del cheque (opcional)"
+                      placeholder="Vacío = nombre del cliente"
+                      value={beneficiary}
+                      onChangeText={setBeneficiary}
+                      style={styles.input}
+                      outlineStyle={{ borderRadius: RADIUS.md }}
+                    />
+                  </>
+                )}
+              </>
             )}
 
             <HelperText type="error" visible={!!modalError}>{modalError}</HelperText>

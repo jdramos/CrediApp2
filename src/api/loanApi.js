@@ -105,14 +105,30 @@ export const getLoansToDisburse = (token, params = {}) =>
 // especial.creditos.entregar o Administrador).
 export const getDeliveryAgents = (token) => credimasterGet("/api/loans/remittances/delivery-agents", token);
 
-// Igual que la web (LoanListDataTable): sin Caja ni Bancos y sin forma de
-// desembolso elegida, se manda la forma a /remittance (que desembolsa de una
-// vez); si la remesa ya existe (Caja/Bancos la registraron), /disburse.
-export const disburseLoan = (token, loan, { method, deliveryAgentId, direct }) => {
-  if (direct && !loan.disbursement_method) {
+// Cajas activas (de oficina y fondos de campo) — permiso caja.ver — y cuentas
+// bancarias activas — permiso bancos.ver — para elegir de dónde sale el dinero.
+export const getActiveCashRegisters = (token) => credimasterGet("/api/caja/registers?status=ACTIVA", token);
+export const getActiveBankAccounts = (token) => credimasterGet("/api/banks/accounts?status=ACTIVA", token);
+
+// Igual que la web: sin forma de desembolso elegida se manda a /remittance, que
+// registra la salida (caja, cheque, transferencia; o solo la forma si la
+// empresa no tiene Caja ni Bancos) y desembolsa de una vez. Si la remesa ya
+// existía (en tránsito), /disburse.
+// source = { method, cashRegisterId, bankAccountId, checkNumber, beneficiaryName, denominations }
+export const disburseLoan = (token, loan, { deliveryAgentId, source = {} }) => {
+  if (!loan.disbursement_method) {
+    const { method, cashRegisterId, bankAccountId, checkNumber, beneficiaryName, denominations } = source;
     return credimasterPost(
       `/api/loans/${loan.id}/remittance`,
-      { disbursement_method: method, delivery_agent_id: deliveryAgentId },
+      {
+        disbursement_method: method,
+        delivery_agent_id: deliveryAgentId,
+        cash_register_id: method === "EFECTIVO" ? cashRegisterId || null : null,
+        bank_account_id: method !== "EFECTIVO" ? bankAccountId || null : null,
+        check_number: method === "CHEQUE" ? checkNumber || null : null,
+        beneficiary_name: method === "CHEQUE" ? beneficiaryName || null : null,
+        ...(method === "EFECTIVO" && denominations ? { cash_denominations: denominations } : {}),
+      },
       token,
     );
   }
