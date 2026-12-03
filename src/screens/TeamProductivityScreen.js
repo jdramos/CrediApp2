@@ -428,6 +428,8 @@ export default function TeamProductivityScreen() {
             </View>
             {!!r.branch_name && <Text style={styles.muted}>{r.branch_name}</Text>}
 
+            {r.customers_count != null && <Row label="Total clientes" value={String(r.customers_count)} />}
+            <Row label="Total cartera" value={money(r.principal_balance)} />
             <Row label="Cobrado" value={money(r.collected_amount)} color={COLORS.success} />
             <Row label="Meta" value={money(r.goal_amount)} />
             {r.effectiveness_pct != null && (
