@@ -1,5 +1,5 @@
-import React, { useCallback, useContext, useState } from "react";
-import { View, StyleSheet, FlatList, RefreshControl } from "react-native";
+import React, { useCallback, useContext, useMemo, useState } from "react";
+import { View, StyleSheet, FlatList, RefreshControl, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text, Card, Chip, ActivityIndicator, HelperText, IconButton } from "react-native-paper";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
@@ -38,6 +38,14 @@ const subtypeLabel = (item) => {
   return map[item.item_subtype] || "Modificación";
 };
 
+// «DANNY HAMED ESPINOZA CARRION» → «Danny Espinoza» (nombre y primer apellido) para los filtros.
+const shortName = (full) => {
+  const w = String(full || "").trim().split(/s+/).filter(Boolean);
+  const pick = w.length >= 4 ? [w[0], w[2]] : w.slice(0, 2);
+  return pick.map((x) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase()).join(" ");
+};
+const NO_COLLECTOR = "none";
+
 export default function ApprovalInboxScreen() {
   const navigation = useNavigation();
   const { session } = useContext(SessionContext);
@@ -45,12 +53,14 @@ export default function ApprovalInboxScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  // Filtro por gestor (cobrador del crédito): null = todos (NESTOR, 2026-12-03).
+  const [gestor, setGestor] = useState(null);
 
   const load = useCallback(async (isRefresh) => {
     setError("");
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
-      const res = await getApprovalInbox(session.token, { status: "PENDING" });
+      const res = await getApprovalInbox(session.token, { status: "PENDING", limit: 100 });
       setItems(res?.data || []);
     } catch (e) {
       setError(e?.message ?? "Error cargando la bandeja de aprobación");
@@ -59,6 +69,26 @@ export default function ApprovalInboxScreen() {
       setRefreshing(false);
     }
   }, [session.token]);
+
+  // Gestores que tienen solicitudes pendientes, con cuántas y por cuánto.
+  const gestors = useMemo(() => {
+    const map = new Map();
+    for (const it of items) {
+      const key = it.collector_id != null ? String(it.collector_id) : NO_COLLECTOR;
+      const g = map.get(key) || { key, name: it.collector_name || "Sin gestor", count: 0, total: 0 };
+      g.count += 1;
+      g.total += Number(it.requested_amount) || 0;
+      map.set(key, g);
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }, [items]);
+  const visible = useMemo(
+    () => (gestor ? items.filter((it) => (it.collector_id != null ? String(it.collector_id) : NO_COLLECTOR) === gestor) : items),
+    [items, gestor],
+  );
+  const selected = gestors.find((g) => g.key === gestor) || null;
+  // Si el gestor elegido ya no tiene pendientes (se decidieron), se vuelve a «Todos».
+  const activeGestor = selected ? gestor : null;
 
   useFocusEffect(
     useCallback(() => {
@@ -73,7 +103,25 @@ export default function ApprovalInboxScreen() {
           <IconButton icon="arrow-left" onPress={() => navigation.goBack()} accessibilityLabel="Volver" />
           <Text variant="headlineSmall" style={styles.header}>Aprobaciones</Text>
         </View>
-        <Text style={styles.sub}>Solicitudes pendientes de tu decisión</Text>
+        <Text style={styles.sub}>
+          Solicitudes pendientes de tu decisión
+          {items.length > 0 ? ` · ${activeGestor ? `${visible.length} de ${items.length}` : items.length}` : ""}
+        </Text>
+        {gestors.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: SPACING.xs, paddingBottom: SPACING.xs }}>
+            <Chip compact selected={!activeGestor} onPress={() => setGestor(null)}>Todos ({items.length})</Chip>
+            {gestors.map((g) => (
+              <Chip key={g.key} compact selected={activeGestor === g.key} onPress={() => setGestor(activeGestor === g.key ? null : g.key)}>
+                {g.key === NO_COLLECTOR ? "Sin gestor" : shortName(g.name)} ({g.count})
+              </Chip>
+            ))}
+          </ScrollView>
+        )}
+        {!!selected && (
+          <Text style={{ color: COLORS.muted, marginBottom: SPACING.xs }}>
+            {selected.name}: {selected.count} solicitud{selected.count === 1 ? "" : "es"} · {money(selected.total)}
+          </Text>
+        )}
         <HelperText type="error" visible={!!error}>{error}</HelperText>
       </View>
 
@@ -81,7 +129,7 @@ export default function ApprovalInboxScreen() {
         <ActivityIndicator style={{ marginTop: SPACING.xl }} />
       ) : (
         <FlatList
-          data={items}
+          data={visible}
           keyExtractor={(item) => String(item.approval_id)}
           contentContainerStyle={styles.content}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
@@ -102,6 +150,7 @@ export default function ApprovalInboxScreen() {
                   <View style={styles.metaRow}>
                     <Chip compact icon="tag-outline">{subtypeLabel(item)}</Chip>
                     {!!item.branch_name && <Chip compact icon="office-building-outline">{item.branch_name}</Chip>}
+                    {!!item.collector_name && <Chip compact icon="account-tie-outline">{shortName(item.collector_name)}</Chip>}
                     {!!item.requires_committee && (
                       <Chip compact icon="account-group" style={{ backgroundColor: COLORS.warningSoft }}>
                         Comité {approved}/{total}

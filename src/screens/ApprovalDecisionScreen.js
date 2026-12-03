@@ -119,6 +119,21 @@ export default function ApprovalDecisionScreen() {
   const dedNow = Number((terms?.current?.charges?.deduction ?? terms?.requested?.charges?.deduction) || 0);
   const amountNow = Number(terms?.current?.amount ?? terms?.requested?.amount ?? item?.requested_amount ?? 0);
   const guaranteesTotal = guarantees.reduce((sum, g) => sum + Number(g.value || 0), 0);
+
+  // Capacidad de pago con las condiciones de ESTA solicitud (igual que el paso 3 de la
+  // web y la solicitud de la app): cuota mensual equivalente (total a pagar ÷ plazo en
+  // meses) contra lo que le sobra al cliente cada mes (ingresos − gastos de su
+  // evaluación). La «cuota propuesta» de la evaluación la anota el analista y puede ser
+  // otra cosa, por eso no se usa aquí.
+  const termMonths = Number(terms?.requested?.term ?? item?.requested_term ?? 0);
+  const estimate = terms?.requested?.estimate;
+  const monthlyQuota =
+    estimate && termMonths > 0 ? (Number(terms?.requested?.amount ?? item?.requested_amount ?? 0) + Number(estimate.total_interest || 0)) / termMonths : null;
+  const evIncome = Number(evaluation?.total_income) || 0;
+  const evFree = evaluation ? evIncome - (Number(evaluation.total_expenses) || 0) : 0;
+  const quotaVsCapacity = monthlyQuota != null && monthlyQuota > 0 && evFree > 0 ? (monthlyQuota / evFree) * 100 : null;
+  const quotaVsIncome = monthlyQuota != null && monthlyQuota > 0 && evIncome > 0 ? (monthlyQuota / evIncome) * 100 : null;
+  const capacityColor = quotaVsCapacity == null ? COLORS.text : quotaVsCapacity > 100 ? COLORS.danger : quotaVsCapacity > 70 ? COLORS.warning : COLORS.primary;
   const riskColor =
     evaluation?.risk_level === "ALTO"
       ? COLORS.danger
@@ -217,7 +232,7 @@ export default function ApprovalDecisionScreen() {
             {terms && Number(terms.current?.amount) !== Number(terms.requested?.amount) && (
               <Line label="Monto vigente (aprobador anterior)" value={money(terms.current.amount)} />
             )}
-            <Line label="Plazo" value={`${terms?.requested?.term ?? item.requested_term ?? "-"} cuotas`} />
+            <Line label="Plazo" value={(() => { const t = terms?.requested?.term ?? item.requested_term; return t == null ? "-" : `${t} ${Number(t) === 1 ? "mes" : "meses"}`; })()} />
             <Line
               label="Frecuencia de pago"
               value={item.frequency_name || FREQUENCY_LABEL[String(terms?.requested?.frequency || "").toUpperCase()] || terms?.requested?.frequency}
@@ -239,6 +254,7 @@ export default function ApprovalDecisionScreen() {
             />
             <Line label="Fecha de la solicitud" value={item.loan_date ? ymdToDmy(String(item.loan_date).slice(0, 10)) : null} />
             <Line label="Límite de tu aprobación" value={item.approver_limit_amount != null ? money(item.approver_limit_amount) : "Sin límite"} />
+            <Line label="Gestor" value={item.collector_name} />
             <Line label="Promotor" value={item.promoter_name} />
             <Line label="Registró" value={item.created_by_name} />
           </View>
@@ -279,7 +295,21 @@ export default function ApprovalDecisionScreen() {
                   {!!evaluation.recommendation && (
                     <Chip compact icon="clipboard-check-outline">{evaluation.recommendation}</Chip>
                   )}
+                  {quotaVsCapacity != null && (
+                    <Chip compact icon="cash-check" style={{ backgroundColor: capacityColor + "22" }} textStyle={{ color: capacityColor, fontWeight: "700" }}>
+                      Cuota = {quotaVsCapacity.toFixed(0)}% de su capacidad
+                    </Chip>
+                  )}
                 </View>
+                {monthlyQuota != null && (
+                  <View style={{ marginTop: SPACING.sm, padding: SPACING.sm, borderRadius: RADIUS.md, borderWidth: 1, borderColor: capacityColor, backgroundColor: capacityColor + "11" }}>
+                    <Text style={{ fontWeight: "800", color: COLORS.text, marginBottom: 2 }}>Capacidad de pago</Text>
+                    <Line label="Cuota mensual equivalente" value={money(monthlyQuota)} />
+                    <Line label="Le sobra al mes (ingresos − gastos)" value={evFree > 0 ? money(evFree) : money(0)} />
+                    <Line label="Cuota / capacidad de pago" value={quotaVsCapacity != null ? `${quotaVsCapacity.toFixed(0)}%` : "Sin margen"} color={capacityColor} bold />
+                    <Line label="Cuota / ingreso total" value={quotaVsIncome != null ? `${quotaVsIncome.toFixed(0)}%` : null} />
+                  </View>
+                )}
                 <View style={[styles.row, { marginTop: SPACING.xs }]}>
                   <Text style={{ color: COLORS.muted }}>Ingresos totales</Text>
                   <Text style={{ fontWeight: "600" }}>{money(evaluation.total_income)}</Text>
