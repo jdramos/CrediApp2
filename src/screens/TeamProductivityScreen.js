@@ -56,7 +56,9 @@ function moraFigures(src, amounts, base, view) {
 const SORTS = [
   ["collected", "Cobrado"],
   ["effectiveness", "Meta %"],
+  ["portfolio", "Cartera"],
   ["overdue", "Mora"],
+  ["expired", "Vencida"],
   ["custody", "Efectivo"],
 ];
 
@@ -235,23 +237,30 @@ export default function TeamProductivityScreen() {
 
   const hasAmounts = !!data?.summary?.amounts;
   const base = baseSel || (data?.mora_config?.include_interest === false ? "capital" : "total");
-  const view = viewSel || (data?.mora_config?.separate_expired ? "separate" : "combined");
+  // Mora y cartera vencida se ven por separado, salvo que el supervisor elija juntarlas.
+  const view = viewSel || "separate";
   const fig = useCallback((src) => moraFigures(src, src?.amounts, base, view), [base, view]);
+
+  // Solo se ofrecen los órdenes que se ven en pantalla: «Vencida» si hay cartera vencida aparte de la mora,
+  // «Efectivo» si la empresa muestra el efectivo sin entregar.
+  const sortOptions = useMemo(() => {
+    const rows = data?.data || [];
+    const hasExpired = rows.some((r) => fig(r).expired != null);
+    const hasCustody = rows.some((r) => r.custody_pending != null);
+    return SORTS.filter(([k]) => (k === "expired" ? hasExpired : k === "custody" ? hasCustody : true));
+  }, [data, fig]);
+  const sortKey = sortOptions.some(([k]) => k === sort) ? sort : "collected";
 
   const ranked = useMemo(() => {
     const rows = [...(data?.data || [])];
-    if (sort === "effectiveness") rows.sort((a, b) => (b.effectiveness_pct ?? -1) - (a.effectiveness_pct ?? -1));
-    else if (sort === "overdue") {
-      rows.sort((a, b) => {
-        const fa = fig(a);
-        const fb = fig(b);
-        return (fb.mora + (fb.expired || 0)) - (fa.mora + (fa.expired || 0));
-      });
-    }
-    else if (sort === "custody") rows.sort((a, b) => (b.custody_pending ?? -1) - (a.custody_pending ?? -1));
+    if (sortKey === "effectiveness") rows.sort((a, b) => (b.effectiveness_pct ?? -1) - (a.effectiveness_pct ?? -1));
+    else if (sortKey === "portfolio") rows.sort((a, b) => b.principal_balance - a.principal_balance);
+    else if (sortKey === "overdue") rows.sort((a, b) => fig(b).mora - fig(a).mora);
+    else if (sortKey === "expired") rows.sort((a, b) => (fig(b).expired || 0) - (fig(a).expired || 0));
+    else if (sortKey === "custody") rows.sort((a, b) => (b.custody_pending ?? -1) - (a.custody_pending ?? -1));
     else rows.sort((a, b) => b.collected_amount - a.collected_amount);
     return rows;
-  }, [data, sort, fig]);
+  }, [data, sortKey, fig]);
 
   const s = data?.summary;
   const capOnly = base === "capital" ? " (capital)" : "";
@@ -311,8 +320,8 @@ export default function TeamProductivityScreen() {
         </Pressable>
         <View style={styles.chipsRow}>
           <Text style={styles.chipsLabel}>Ordenar por</Text>
-          {SORTS.map(([k, label]) => (
-            <SelectChip key={k} label={label} active={sort === k} onPress={() => setSort(k)} />
+          {sortOptions.map(([k, label]) => (
+            <SelectChip key={k} label={label} active={sortKey === k} onPress={() => setSort(k)} />
           ))}
         </View>
 
@@ -390,14 +399,8 @@ export default function TeamProductivityScreen() {
             </View>
             <View style={styles.tiles}>
               <Tile label="Meta de cobro" value={money(s.total_goal)} tone="primary" />
-              <Tile label="Cartera en riesgo" value={`${s.par_pct}%`} tone={s.par_pct > 10 ? "danger" : "warning"} />
+              {sf.expired != null && <Tile label={`Cartera vencida${capOnly}`} value={money(sf.expired)} tone="warning" />}
             </View>
-            {sf.expired != null && (
-              <View style={styles.tiles}>
-                <Tile label={`Plazo vencido${capOnly}`} value={money(sf.expired)} tone="warning" />
-                <Tile label={`Mora + vencido${capOnly}`} value={money(sf.mora + sf.expired)} tone="danger" />
-              </View>
-            )}
           </>
         )}
 
@@ -452,12 +455,11 @@ export default function TeamProductivityScreen() {
             <Row label={`${view === "combined" && hasAmounts ? "Total mora + vencido" : "Total mora"}${capOnly} (${plural(f.moraLoans, "crédito")})`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
             {f.expired != null && (
               <Row
-                label={`Total vencido${capOnly} (${plural(f.expiredLoans, "crédito")})`}
+                label={`Total cartera vencida${capOnly} (${plural(f.expiredLoans, "crédito")})`}
                 value={money(f.expired)}
                 color={f.expired > 0 ? COLORS.warning : undefined}
               />
             )}
-            <Row label="Cartera en riesgo" value={`${r.par_pct}%`} color={r.par_pct > 10 ? COLORS.danger : undefined} />
             {r.custody_pending != null && (
               <>
                 <Row

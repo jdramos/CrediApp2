@@ -205,7 +205,7 @@ export default function CollectorDetailScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.itemName} numberOfLines={1}>{l.customer_name ? withCode(l.customer_name, l.customer_code) : `Crédito #${l.credit_code}`}</Text>
                     <Text style={styles.muted}>
-                      {`${loanExpired(l) ? "Plazo vencido · " : ""}${l.classification ? `Cat. ${l.classification} · ` : ""}${l.days_overdue} días · ${l.overdue_installments} cuota${l.overdue_installments === 1 ? "" : "s"} vencida${l.overdue_installments === 1 ? "" : "s"}`}
+                      {`${loanExpired(l) ? "Vencido · " : ""}${l.classification ? `Cat. ${l.classification} · ` : ""}${l.days_overdue} días · ${l.overdue_installments} cuota${l.overdue_installments === 1 ? "" : "s"} vencida${l.overdue_installments === 1 ? "" : "s"}`}
                     </Text>
                   </View>
                   <Text style={[styles.value, { color: COLORS.danger }]}>{money(loanAmount(l))}</Text>

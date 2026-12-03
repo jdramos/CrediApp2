@@ -142,7 +142,7 @@ function FiguresCard({ title, subtitle, cur, d, capOnly, view, highlight }) {
       </View>
       <FigureRow label={moraLabel} value={cur.mora} diff={d.mora} badWhenUp color={COLORS.danger} />
       {cur.expired != null && (
-        <FigureRow label={`Plazo vencido${capOnly}`} value={cur.expired} diff={d.expired} badWhenUp color={COLORS.warning} />
+        <FigureRow label={`Cartera vencida${capOnly}`} value={cur.expired} diff={d.expired} badWhenUp color={COLORS.warning} />
       )}
       <FigureRow label="Saldo de cartera" value={cur.portfolio} diff={d.portfolio} />
     </View>

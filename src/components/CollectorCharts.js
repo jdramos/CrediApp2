@@ -83,7 +83,6 @@ export default function CollectorCharts({ data }) {
     <>
       <View style={styles.tiles}>
         <Tile label="En mora" value={money(p.overdue_amount)} tone="danger" />
-        <Tile label="Cartera en riesgo" value={`${p.par_pct}%`} tone={p.par_pct > 10 ? "danger" : "warning"} />
       </View>
       <View style={styles.tiles}>
         <Tile label="Créditos al día" value={String(p.loans_current)} tone="success" />

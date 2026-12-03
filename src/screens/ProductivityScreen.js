@@ -244,7 +244,6 @@ export default function ProductivityScreen() {
                   value={`${money(p.overdue_amount)} (${p.loans_overdue} de ${p.loans_count} créditos)`}
                   color={COLORS.danger}
                 />
-                <Row label="Cartera en riesgo" value={`${p.par_pct}%`} color={p.par_pct > 10 ? COLORS.danger : undefined} />
                 <Row
                   label="Meta del mes"
                   value={`${money(m.collected_amount)} de ${money(m.goal_amount)}${m.effectiveness_pct != null ? ` (${m.effectiveness_pct}%)` : ""}`}
@@ -265,7 +264,6 @@ export default function ProductivityScreen() {
 
             <View style={styles.tiles}>
               <Tile label="En mora" value={money(p.overdue_amount)} tone="danger" />
-              <Tile label="Cartera en riesgo" value={`${p.par_pct}%`} tone={p.par_pct > 10 ? "danger" : "warning"} />
             </View>
 
             <View style={styles.card}>
