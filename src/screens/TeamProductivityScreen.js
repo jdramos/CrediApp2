@@ -23,6 +23,36 @@ const PERIODS = [
   ["last_month", "Mes anterior"],
 ];
 
+// Cómo ver la mora: base (solo capital o capital + interés) y si mora y plazo vencido van separados o combinados.
+const BASES = [
+  ["capital", "Capital"],
+  ["total", "Capital + interés"],
+];
+const VIEWS = [
+  ["separate", "Mora y vencido aparte"],
+  ["combined", "Mora + vencido"],
+];
+
+// Montos de mora de un cobrador (o del total) según lo elegido. «amounts» lo manda el servidor con todo el desglose;
+// sin él (servidor viejo) se usan los campos de siempre.
+function moraFigures(src, amounts, base, view) {
+  if (!amounts) {
+    return {
+      mora: src.mora_amount ?? src.overdue_amount ?? 0,
+      moraLoans: src.loans_in_mora ?? src.loans_overdue ?? 0,
+      expired: src.expired_amount ?? null,
+      expiredLoans: src.loans_expired ?? 0,
+    };
+  }
+  const cap = base === "capital";
+  const mora = cap ? amounts.mora_capital : amounts.mora_total;
+  const exp = cap ? amounts.expired_capital : amounts.expired_total;
+  if (view === "combined") {
+    return { mora: mora + exp, moraLoans: amounts.loans_mora + amounts.loans_expired, expired: null, expiredLoans: 0 };
+  }
+  return { mora, moraLoans: amounts.loans_mora, expired: exp, expiredLoans: amounts.loans_expired };
+}
+
 const SORTS = [
   ["collected", "Cobrado"],
   ["effectiveness", "Meta %"],
@@ -154,6 +184,9 @@ export default function TeamProductivityScreen() {
   const { session } = useContext(SessionContext);
   const [period, setPeriod] = useState("month");
   const [sort, setSort] = useState("collected");
+  // null = lo que defina la política de la empresa; al tocar un selector queda lo elegido.
+  const [baseSel, setBaseSel] = useState(null);
+  const [viewSel, setViewSel] = useState(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -188,18 +221,30 @@ export default function TeamProductivityScreen() {
 
   useFocusEffect(useCallback(() => { load(period); }, [load, period]));
 
+  const hasAmounts = !!data?.summary?.amounts;
+  const base = baseSel || (data?.mora_config?.include_interest === false ? "capital" : "total");
+  const view = viewSel || (data?.mora_config?.separate_expired ? "separate" : "combined");
+  const fig = useCallback((src) => moraFigures(src, src?.amounts, base, view), [base, view]);
+
   const ranked = useMemo(() => {
     const rows = [...(data?.data || [])];
     if (sort === "effectiveness") rows.sort((a, b) => (b.effectiveness_pct ?? -1) - (a.effectiveness_pct ?? -1));
-    else if (sort === "overdue") rows.sort((a, b) => (b.mora_amount ?? b.overdue_amount) - (a.mora_amount ?? a.overdue_amount));
+    else if (sort === "overdue") {
+      rows.sort((a, b) => {
+        const fa = fig(a);
+        const fb = fig(b);
+        return (fb.mora + (fb.expired || 0)) - (fa.mora + (fa.expired || 0));
+      });
+    }
     else if (sort === "custody") rows.sort((a, b) => (b.custody_pending ?? -1) - (a.custody_pending ?? -1));
     else rows.sort((a, b) => b.collected_amount - a.collected_amount);
     return rows;
-  }, [data, sort]);
+  }, [data, sort, fig]);
 
   const s = data?.summary;
-  // Política de la empresa: la mora puede ser solo capital (por omisión, capital + interés).
-  const capOnly = data?.mora_config?.include_interest === false ? " (capital)" : "";
+  const capOnly = base === "capital" ? " (capital)" : "";
+  const sf = s ? fig(s) : null;
+  const moraWord = view === "combined" && hasAmounts ? "Mora + vencido" : "En mora";
   const flagged = (data?.data || []).filter((r) => r.visit_alert?.flagged);
   const periodLabel = PERIODS.find(([k]) => k === period)?.[1] || "";
 
@@ -228,6 +273,22 @@ export default function TeamProductivityScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(period, true)} />}
       >
+        {hasAmounts && (
+          <>
+            <View style={styles.chipsRow}>
+              <Text style={styles.chipsLabel}>Montos</Text>
+              {BASES.map(([k, label]) => (
+                <SelectChip key={k} label={label} active={base === k} onPress={() => setBaseSel(k)} />
+              ))}
+            </View>
+            <View style={styles.chipsRow}>
+              <Text style={styles.chipsLabel}>Ver</Text>
+              {VIEWS.map(([k, label]) => (
+                <SelectChip key={k} label={label} active={view === k} onPress={() => setViewSel(k)} />
+              ))}
+            </View>
+          </>
+        )}
         <View style={styles.chipsRow}>
           <Text style={styles.chipsLabel}>Ordenar por</Text>
           {SORTS.map(([k, label]) => (
@@ -305,16 +366,16 @@ export default function TeamProductivityScreen() {
                 value={s.effectiveness_pct != null ? `${s.effectiveness_pct}%` : "—"}
                 tone={s.effectiveness_pct != null && s.effectiveness_pct >= 80 ? "success" : "warning"}
               />
-              <Tile label={`En mora${capOnly}`} value={money(s.mora_amount ?? s.overdue_amount)} tone="danger" />
+              <Tile label={`${moraWord}${capOnly}`} value={money(sf.mora)} tone="danger" />
             </View>
             <View style={styles.tiles}>
               <Tile label="Meta de cobro" value={money(s.total_goal)} tone="primary" />
               <Tile label="Cartera en riesgo" value={`${s.par_pct}%`} tone={s.par_pct > 10 ? "danger" : "warning"} />
             </View>
-            {s.expired_amount != null && (
+            {sf.expired != null && (
               <View style={styles.tiles}>
-                <Tile label={`Plazo vencido${capOnly}`} value={money(s.expired_amount)} tone="warning" />
-                <Tile label={`Total vencido${capOnly}`} value={money(s.overdue_amount)} tone="danger" />
+                <Tile label={`Plazo vencido${capOnly}`} value={money(sf.expired)} tone="warning" />
+                <Tile label={`Mora + vencido${capOnly}`} value={money(sf.mora + sf.expired)} tone="danger" />
               </View>
             )}
           </>
@@ -324,7 +385,9 @@ export default function TeamProductivityScreen() {
           <Text style={styles.empty}>No hay cobradores con cartera o actividad en tus sucursales.</Text>
         )}
 
-        {ranked.map((r, i) => (
+        {ranked.map((r, i) => {
+          const f = fig(r);
+          return (
           <Pressable
             key={r.collector_id}
             style={styles.card}
@@ -334,6 +397,8 @@ export default function TeamProductivityScreen() {
                 collectorName: r.collector_name,
                 branchName: r.branch_name,
                 period,
+                base,
+                view,
               })
             }
           >
@@ -358,13 +423,13 @@ export default function TeamProductivityScreen() {
                 />
               </>
             )}
-            <Row label="Créditos / en mora" value={`${r.loans_count} / ${r.loans_in_mora ?? r.loans_overdue}`} />
-            <Row label={`Mora${capOnly}`} value={money(r.mora_amount ?? r.overdue_amount)} color={(r.mora_amount ?? r.overdue_amount) > 0 ? COLORS.danger : undefined} />
-            {r.expired_amount != null && (
+            <Row label="Créditos / en mora" value={`${r.loans_count} / ${f.moraLoans + (f.expired != null ? f.expiredLoans : 0)}`} />
+            <Row label={`${view === "combined" && hasAmounts ? "Mora + vencido" : "Mora"}${capOnly}`} value={money(f.mora)} color={f.mora > 0 ? COLORS.danger : undefined} />
+            {f.expired != null && (
               <Row
-                label={`Plazo vencido (${r.loans_expired} crédito${r.loans_expired === 1 ? "" : "s"})`}
-                value={money(r.expired_amount)}
-                color={r.expired_amount > 0 ? COLORS.warning : undefined}
+                label={`Plazo vencido (${f.expiredLoans} crédito${f.expiredLoans === 1 ? "" : "s"})`}
+                value={money(f.expired)}
+                color={f.expired > 0 ? COLORS.warning : undefined}
               />
             )}
             <Row label="Cartera en riesgo" value={`${r.par_pct}%`} color={r.par_pct > 10 ? COLORS.danger : undefined} />
@@ -392,7 +457,8 @@ export default function TeamProductivityScreen() {
             )}
             <Text style={[styles.muted, { color: COLORS.primary, textAlign: "right" }]}>Ver detalle</Text>
           </Pressable>
-        ))}
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );

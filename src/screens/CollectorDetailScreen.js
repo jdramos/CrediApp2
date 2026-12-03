@@ -135,6 +135,17 @@ export default function CollectorDetailScreen() {
 
   const periodText = PERIOD_LABEL[params.period] || "este mes";
 
+  // Lo que eligió el supervisor en la lista (capital o capital + interés; mora y vencido aparte o juntos).
+  // Sin elección (o servidor viejo) se usa lo que ya traía el crédito.
+  const baseSel = params.base;
+  const viewSel = params.view;
+  const loanAmount = (l) => {
+    if (baseSel == null || l.overdue_capital == null) return l.overdue_amount;
+    return baseSel === "capital" ? l.overdue_capital : l.overdue_total;
+  };
+  const loanExpired = (l) => (viewSel == null || l.is_expired == null ? l.term_expired : viewSel === "separate" && l.is_expired);
+  const capLabel = (baseSel ? baseSel === "capital" : data?.mora_config?.include_interest === false);
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <LinearGradient colors={GRADIENTS.dark} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
@@ -187,17 +198,17 @@ export default function CollectorDetailScreen() {
               <Text variant="titleMedium" style={styles.cardTitle}>
                 Créditos en mora ({data.overdue_loans_total})
               </Text>
-              {data.mora_config?.include_interest === false && <Text style={styles.muted}>Montos de solo capital.</Text>}
+              {capLabel && <Text style={styles.muted}>Montos de solo capital.</Text>}
               {data.overdue_loans.length === 0 && <Text style={styles.empty}>No tiene créditos en mora.</Text>}
               {data.overdue_loans.map((l) => (
                 <View key={l.loan_id} style={styles.item}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.itemName} numberOfLines={1}>{l.customer_name ? withCode(l.customer_name, l.customer_code) : `Crédito #${l.credit_code}`}</Text>
                     <Text style={styles.muted}>
-                      {`${l.term_expired ? "Plazo vencido · " : ""}${l.classification ? `Cat. ${l.classification} · ` : ""}${l.days_overdue} días · ${l.overdue_installments} cuota${l.overdue_installments === 1 ? "" : "s"} vencida${l.overdue_installments === 1 ? "" : "s"}`}
+                      {`${loanExpired(l) ? "Plazo vencido · " : ""}${l.classification ? `Cat. ${l.classification} · ` : ""}${l.days_overdue} días · ${l.overdue_installments} cuota${l.overdue_installments === 1 ? "" : "s"} vencida${l.overdue_installments === 1 ? "" : "s"}`}
                     </Text>
                   </View>
-                  <Text style={[styles.value, { color: COLORS.danger }]}>{money(l.overdue_amount)}</Text>
+                  <Text style={[styles.value, { color: COLORS.danger }]}>{money(loanAmount(l))}</Text>
                 </View>
               ))}
               {data.overdue_loans_total > data.overdue_loans.length && (
