@@ -11,6 +11,7 @@ import ManagementTab from "./finance/ManagementTab";
 import IndicatorsTab from "./finance/IndicatorsTab";
 import PositionTab from "./finance/PositionTab";
 import BudgetTab from "./finance/BudgetTab";
+import CashTab from "./finance/CashTab";
 import { getSessionModules } from "../api/financeApi";
 import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SPACING } from "../theme/layout";
@@ -38,6 +39,8 @@ const SECTIONS = [
   { key: "indicators", label: "Indicadores", icon: "speedometer", permission: "contabilidad.ver", module: "accounting", Component: IndicatorsTab },
   { key: "position", label: "Situación financiera", icon: "scale-balance", permission: "contabilidad.ver", module: "accounting", Component: PositionTab },
   { key: "budget", label: "Presupuesto", icon: "calculator-variant-outline", permission: "presupuesto.ver", module: "budget", Component: BudgetTab },
+  // Caja (dueño 03/12/2026): saldo y movimientos de ingreso/egreso.
+  { key: "cash", label: "Caja", icon: "cash-register", permission: "caja.ver", module: "caja", Component: CashTab },
 ];
 
 // `modules`: enabled_modules de la empresa (null = todos). Sin el módulo la
@@ -92,7 +95,7 @@ export default function FinanceScreen() {
       </LinearGradient>
 
       {current ? (
-        <current.Component />
+        <current.Component accounting={modules == null || (Array.isArray(modules) && modules.includes("accounting"))} />
       ) : (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: SPACING.xl }}>
           <MaterialCommunityIcons name="lock-outline" size={48} color={COLORS.muted} />

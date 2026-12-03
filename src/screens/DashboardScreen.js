@@ -136,7 +136,7 @@ export default function DashboardScreen() {
   const canViewLoans = session?.permissions?.includes("creditos.ver");
   const canSimulate = session?.permissions?.includes("creditos.amortizacion.ver");
   // Finanzas: saldos de cartera (balances.ver) o indicadores y situación financiera (contabilidad.ver).
-  const canFinance = ["balances.ver", "contabilidad.ver", "presupuesto.ver"].some((p) => session?.permissions?.includes(p));
+  const canFinance = ["balances.ver", "contabilidad.ver", "presupuesto.ver", "caja.ver"].some((p) => session?.permissions?.includes(p));
   const canPay = session?.permissions?.includes("pagos.insertar") || session?.permissions?.includes("pagos.ver");
   const canSupervise = session?.permissions?.includes("creditos.productividad.ver");
   // Apertura y cierre del día de las sucursales (los mismos permisos de la web).
