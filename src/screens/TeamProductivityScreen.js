@@ -433,10 +433,12 @@ export default function TeamProductivityScreen() {
 
             <Row label={`Total cartera (${plural(r.customers_count ?? r.loans_count, r.customers_count != null ? "cliente" : "crédito")})`} value={money(r.principal_balance)} />
             <Row label={`Cobrado (${plural(r.payments_count, "pago")})`} value={money(r.collected_amount)} color={COLORS.success} />
-            <Row label="Meta" value={money(r.goal_amount)} />
+            <Row
+              label={r.effectiveness_pct != null ? `Meta (${r.effectiveness_pct}% de avance)` : "Meta"}
+              value={money(r.goal_amount)}
+            />
             {r.effectiveness_pct != null && (
               <>
-                <Row label="Avance de la meta" value={`${r.effectiveness_pct}%`} color={effColor(r.effectiveness_pct)} />
                 {/* Contenedor de alto fijo: en la web la barra empujaba las filas de abajo fuera de la tarjeta. */}
                 <View style={{ height: 6, overflow: "hidden", borderRadius: 3 }}>
                   <ProgressBar
