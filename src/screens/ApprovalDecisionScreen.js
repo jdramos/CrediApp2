@@ -216,6 +216,9 @@ export default function ApprovalDecisionScreen() {
               <Text style={{ color: COLORS.muted }}>Cédula del cliente</Text>
               <CopyableId value={item.customer_identification} textStyle={{ fontWeight: "600" }} />
             </View>
+            <Line label="Tipo de negocio" value={item.business_type_name} />
+            <Line label="Negocio" value={item.business_name} />
+            <Line label="Ocupación" value={item.occupation} />
             <Line label="Teléfono" value={item.customer_phone} />
             <Line label="Dirección" value={item.customer_address} />
             <Line
