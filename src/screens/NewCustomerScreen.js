@@ -744,7 +744,7 @@ export default function NewCustomerScreen({ navigation, route }) {
               <HelperText type="info" visible>
                 {country.code === "NI"
                   ? "Cédula de 14 caracteres, sin guiones (p. ej. 0011501900002A). La fecha de nacimiento se toma de ella."
-                  : `${country.idDocument.label} de 13 dígitos (p. ej. ${country.idDocument.example}).`}
+                  : `${country.idDocument.label} de ${country.code === "SV" ? 9 : 13} dígitos (p. ej. ${country.idDocument.example}).`}
               </HelperText>
             )}
             {dateField("identity_issue_date", "Fecha de emisión", onIssueDate)}

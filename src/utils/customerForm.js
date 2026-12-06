@@ -295,7 +295,7 @@ export function validateForm(form, opts = {}, onlyStep = null) {
   }
 
   // Documento del país de la empresa (utils/nationalId.js). Cédula: formato,
-  // fecha y que coincida con la de nacimiento. DNI hondureño: 13 dígitos.
+  // fecha y que coincida con la de nacimiento. DNI, DPI y DUI: solo la forma.
   if (inScope("identification") && !errors.identification && Number(form.identity_type) === CEDULA_TYPE_ID && !isEmpty(form.identification)) {
     const birth = isValidISODate(form.birth_date) ? form.birth_date : null;
     const message = idDocumentError(currentCountry().code, form.identification, birth);
