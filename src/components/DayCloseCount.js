@@ -12,7 +12,7 @@ import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import KeyboardAwareScroll from "./KeyboardAwareScroll";
 import useKeyboardModalStyle from "./useKeyboardModalStyle";
-import { localSymbol, localCurrencyName } from "../utils/countryProfile";
+import { localSymbol, localCurrencyName, hasForeignCurrency } from "../utils/countryProfile";
 
 const TOLERANCE = 0.005;
 const fxText = (n) => Number(n).toFixed(2);
@@ -90,7 +90,10 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
   const expectedNio = round2(cashCount?.expected_nio);
   const expectedUsd = round2(cashCount?.expected_usd);
   const hasCash = expectedNio > 0 || expectedUsd > 0;
-  const withUsd = expectedUsd > 0 || showUsd;
+  // En El Salvador el dólar es la moneda local: no hay conteo ni depósito
+  // aparte en US$ (el servidor manda foreign_currency: false).
+  const foreign = cashCount?.foreign_currency !== false && hasForeignCurrency();
+  const withUsd = foreign && (expectedUsd > 0 || showUsd);
   const close = cashCount?.close;
   const needsClose = !!cashCount?.needs_close;
 
@@ -310,7 +313,7 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
                   onChange={(next) => setCounts((c) => ({ ...c, USD: next }))}
                 />
               </>
-            ) : (
+            ) : foreign && (
               <Button compact icon="currency-usd" onPress={() => setShowUsd(true)} style={{ alignSelf: "flex-start", marginTop: SPACING.sm }}>
                 Tengo dólares (cubren {localCurrencyName().toLowerCase()})
               </Button>
@@ -340,15 +343,17 @@ export default function DayCloseCount({ token, date, cashCount, pendingCashAmoun
                   style={{ backgroundColor: COLORS.card }}
                   outlineStyle={{ borderRadius: RADIUS.md }}
                 />
-                <TextInput
-                  mode="outlined"
-                  label="Monto depositado (US$)"
-                  value={depositUsdText}
-                  onChangeText={setDepositUsdText}
-                  keyboardType="decimal-pad"
-                  style={{ backgroundColor: COLORS.card }}
-                  outlineStyle={{ borderRadius: RADIUS.md }}
-                />
+                {foreign && (
+                  <TextInput
+                    mode="outlined"
+                    label="Monto depositado (US$)"
+                    value={depositUsdText}
+                    onChangeText={setDepositUsdText}
+                    keyboardType="decimal-pad"
+                    style={{ backgroundColor: COLORS.card }}
+                    outlineStyle={{ borderRadius: RADIUS.md }}
+                  />
+                )}
                 <TextInput
                   mode="outlined"
                   label="No. de minuta o referencia (opcional)"
