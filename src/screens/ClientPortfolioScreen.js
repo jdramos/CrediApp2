@@ -127,6 +127,11 @@ const rateLabel = (item) => {
   return item.loan_interest_input_mode === "FIXED_AMOUNT" && fixed > 0 ? `${rate} · ${money(fixed)}` : rate;
 };
 
+// En mora = días de mora (hábiles, como el cierre) O cuota vencida con valor pendiente. Viernes sin pagar la
+// cuota completa: el cierre guarda 0 días de mora pero el valor en mora; la tarjeta ya no dice «Al día»
+// (dueño, 2026-12-06).
+const isLate = (l) => Number(l?.days_overdue) > 0 || (Number(l?.overdue_installments) > 0 && Number(l?.overdue_amount) > 0);
+
 export default function ClientPortfolioScreen() {
   const gestionModalStyle = useKeyboardModalStyle({
     backgroundColor: COLORS.card,
@@ -403,7 +408,7 @@ export default function ClientPortfolioScreen() {
   const isManaged = (l) => Number(l.managed_today) === 1 || managedIds.has(l.loan_id);
   const FILTERS = [
     ["all", "Todos", () => true],
-    ["mora", "En mora", (l) => Number(l.days_overdue) > 0],
+    ["mora", "En mora", (l) => isLate(l)],
     ["today", "Cuota hoy", (l) => Number(l.due_today) === 1],
     // El CRÉDITO vence hoy: hoy es su fecha final, la que debería quedar cancelado.
     ["matures", "Vencen hoy", (l) => Number(l.matures_today) === 1],
@@ -416,7 +421,7 @@ export default function ClientPortfolioScreen() {
       "Por visitar hoy",
       (l) =>
         !isManaged(l) &&
-        (Number(l.days_overdue) > 0 ||
+        (isLate(l) ||
           Number(l.due_today) === 1 ||
           Number(l.matures_today) === 1 ||
           Number(l.loan_days_past_due) > 0 ||
@@ -465,7 +470,7 @@ export default function ClientPortfolioScreen() {
   };
 
   const overdueSummary = useMemo(() => {
-    const overdue = loans.filter((l) => Number(l.days_overdue) > 0);
+    const overdue = loans.filter((l) => isLate(l));
     const amount = overdue.reduce(
       (sum, l) => sum + Number(l.overdue_amount || 0),
       0,
@@ -791,7 +796,7 @@ export default function ClientPortfolioScreen() {
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={!message ? <Text style={styles.empty}>No tenés clientes asignados con estos filtros.</Text> : null}
           renderItem={({ item }) => {
-            const inArrears = item.days_overdue != null && Number(item.days_overdue) > 0;
+            const inArrears = isLate(item);
             const phone = item.cellphone || item.telephone;
             const managed = managedIds.has(item.loan_id);
             return (
@@ -826,7 +831,7 @@ export default function ClientPortfolioScreen() {
                   )}
                   {inArrears ? (
                     <Chip compact style={{ backgroundColor: COLORS.dangerSoft }} textStyle={{ color: COLORS.danger, fontWeight: "700" }}>
-                      Mora {item.days_overdue}d
+                      Mora {Number(item.days_overdue) || 0}d
                     </Chip>
                   ) : (
                     <Chip compact style={{ backgroundColor: COLORS.successSoft }} textStyle={{ color: COLORS.success, fontWeight: "700" }}>
