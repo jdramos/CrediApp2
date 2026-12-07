@@ -2,9 +2,10 @@ import { Alert, Linking, PermissionsAndroid, Platform, ToastAndroid } from "reac
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { money } from "./format";
 import { buildEscPos, TEST_LINES } from "./escpos";
+import { fitLines, normalizeWidth, rulerLine } from "./ticketWidth";
 import { bytesToBase64 } from "./pdfBuilder";
 import { getStoredPrintLogo } from "../offline/printLogo";
-import { buildCompactStatementReceiptLines, wrapLine } from "./compactStatement";
+import { buildCompactStatementReceiptLines } from "./compactStatement";
 import {
   isBluetoothPrintAvailable,
   isBluetoothOn,
@@ -24,12 +25,13 @@ const PRINTER_KEY = "APP_PRINTER_V1";
 
 export const isPrinterFeatureAvailable = () => isBluetoothPrintAvailable();
 
-// { address, name, accents } de la impresora guardada, o null.
+// { address, name, accents, cols } de la impresora guardada, o null. cols = letras por renglón (32 normal, 24 si la
+// impresora usa letra grande).
 export async function getSavedPrinter() {
   try {
     const raw = await AsyncStorage.getItem(PRINTER_KEY);
     const p = raw ? JSON.parse(raw) : null;
-    return p?.address ? { address: p.address, name: p.name || p.address, accents: !!p.accents } : null;
+    return p?.address ? { address: p.address, name: p.name || p.address, accents: !!p.accents, cols: normalizeWidth(p.cols) } : null;
   } catch {
     return null;
   }
@@ -38,7 +40,7 @@ export async function getSavedPrinter() {
 export async function savePrinter(printer) {
   await AsyncStorage.setItem(
     PRINTER_KEY,
-    JSON.stringify({ address: printer.address, name: printer.name, accents: !!printer.accents }),
+    JSON.stringify({ address: printer.address, name: printer.name, accents: !!printer.accents, cols: normalizeWidth(printer.cols) }),
   );
 }
 
@@ -100,7 +102,8 @@ async function sendTicket(printer, lines) {
   // Toda línea más larga que el ticket se parte por palabras (nombre del oficial, direcciones, etc.).
   // Logo de la empresa (grande arriba, pequeño abajo) si ya se bajó; sin logo el ticket sale igual que siempre.
   const logo = await getStoredPrintLogo().catch(() => null);
-  const bytes = buildEscPos(lines.flatMap(wrapLine), {
+  // Al ancho de la impresora (32 o 24 letras): las líneas vienen armadas a 32.
+  const bytes = buildEscPos(fitLines(lines, printer.cols), {
     accents: !!printer.accents,
     logoTop: logo?.top,
     logoBottom: logo?.bottom,
@@ -118,7 +121,8 @@ export async function printTestTicket(printer) {
   await ensureBluetoothReady();
   const target = printer || (await getSavedPrinter());
   if (!target) throw new Error("Primero elija una impresora.");
-  await sendTicket(target, TEST_LINES);
+  // La regla debe salir en UN solo renglón; si se parte, elija «24 letras».
+  await sendTicket(target, [...TEST_LINES, "", `Regla (${normalizeWidth(target.cols)} letras):`, rulerLine(normalizeWidth(target.cols))]);
 }
 
 // `lines` es un array de strings, ya formateadas para un ticket angosto de

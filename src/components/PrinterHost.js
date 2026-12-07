@@ -31,6 +31,7 @@ export default function PrinterHost() {
   const [devices, setDevices] = useState([]);
   const [selected, setSelected] = useState(null);
   const [accents, setAccents] = useState(false);
+  const [cols, setCols] = useState(32);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -63,6 +64,7 @@ export default function PrinterHost() {
           getSavedPrinter().then((saved) => {
             setSelected(saved?.address || null);
             setAccents(!!saved?.accents);
+            setCols(saved?.cols || 32);
           });
           refresh();
         }),
@@ -78,7 +80,7 @@ export default function PrinterHost() {
 
   const chosen = () => {
     const d = devices.find((x) => x.address === selected);
-    return d ? { address: d.address, name: d.name, accents } : null;
+    return d ? { address: d.address, name: d.name, accents, cols } : null;
   };
 
   const onSave = async () => {
@@ -102,7 +104,7 @@ export default function PrinterHost() {
     setBusy(true);
     try {
       await printTestTicket(printer);
-      setInfo("Prueba enviada. Si salió bien, toque Guardar. Si las tildes salen raras, desmarque «Imprimir con tildes».");
+      setInfo("Prueba enviada. Si salió bien, toque Guardar. Si la regla de números se parte en dos renglones, elija «24 letras»; si las tildes salen raras, desmarque «Imprimir con tildes».");
     } catch (e) {
       setError(e?.message || "No se pudo imprimir la prueba.");
     } finally {
@@ -169,6 +171,19 @@ export default function PrinterHost() {
             />
             <Text style={[styles.hint, { marginTop: 0 }]}>
               Déjelo desmarcado si la impresora imprime símbolos raros; los recibos salen igual, sin tildes.
+            </Text>
+
+            <Text style={[styles.title, { marginTop: SPACING.sm, fontSize: 14 }]}>Letras por renglón</Text>
+            <RadioButton.Group onValueChange={(v) => setCols(Number(v))} value={String(cols)}>
+              <View style={styles.row}>
+                <RadioButton value="32" />
+                <Text style={{ color: COLORS.text, flex: 1 }} onPress={() => setCols(32)}>32 (normal)</Text>
+                <RadioButton value="24" />
+                <Text style={{ color: COLORS.text, flex: 1 }} onPress={() => setCols(24)}>24 (letra grande)</Text>
+              </View>
+            </RadioButton.Group>
+            <Text style={[styles.hint, { marginTop: 0 }]}>
+              Si en el recibo los renglones se cortan y el final baja al siguiente, elija 24 y pruebe otra vez.
             </Text>
 
             <HelperText type="error" visible={!!error}>{error}</HelperText>
