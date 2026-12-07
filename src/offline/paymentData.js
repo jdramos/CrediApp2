@@ -60,6 +60,7 @@ export function loanFromPortfolio(item) {
     oldest_overdue_date: item.oldest_due_date,
     next_installment_amount: item.installment_amount,
     next_payment_date: item.next_payment_date,
+    due_today_amount: item.due_today_amount,
     fromCache: true,
   };
 }

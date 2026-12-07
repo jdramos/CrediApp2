@@ -107,6 +107,17 @@ const OFFLINE_NO_DATA = "Sin conexión y este cliente o crédito no está en la 
 const MAX_PREVIEW_CUSTOMERS = 6;
 const MAX_PREVIEW_LOANS = 3;
 
+// En mora = días de mora O cuota vencida con valor pendiente (viernes sin pagar: 0 días, pero ya debe).
+const isLate = (l) => Number(l?.days_overdue) > 0 || (Number(l?.overdue_installments) > 0 && Number(l?.overdue_amount) > 0);
+
+// Atrasado + la cuota que vence hoy. El servidor manda due_today_amount; si no viene (servidor anterior o
+// cartera guardada vieja) se arma con lo vencido más la próxima cuota cuando es la de hoy.
+const dueUntilToday = (l) => {
+  if (l?.due_today_amount != null) return Number(l.due_today_amount) || 0;
+  const dueIsToday = String(l?.next_payment_date || "").slice(0, 10) === todayISO();
+  return Number(l?.overdue_amount || 0) + (dueIsToday ? Number(l?.next_installment_amount || 0) : 0);
+};
+
 // "Autorizado C$ 5,000.00 · Semanal · 4% mensual · Flat · 3 meses". Cada dato
 // se omite si el servidor no lo trae (backend sin actualizar).
 function loanTermsLine(l) {
@@ -165,7 +176,7 @@ function CustomerLoansPreview({ loans }) {
               <Text style={{ color: COLORS.muted, fontWeight: "400" }}>saldo pendiente</Text>
             </Text>
             {loanTermsLine(l) ? <Text style={styles.muted}>{loanTermsLine(l)}</Text> : null}
-            {daysOverdue > 0 && l.overdue_amount != null ? (
+            {isLate(l) && l.overdue_amount != null ? (
               <Text style={{ color: COLORS.danger, fontSize: 12 }}>
                 Vencido: {money(l.overdue_amount)}
               </Text>
@@ -293,8 +304,9 @@ export default function PaymentsScreen({ route }) {
   const businessDayStatus = useBusinessDayStatus(session.token, loan?.branch_id, session?.user?.branches);
   const logoUrl = useTenantLogo(session.token);
 
-  // Precarga el monto con la próxima cuota real (next_installment_amount,
-  // de LoanController.js::getOne) para que el cobrador no tenga que
+  // Precarga el monto con lo que debe hasta hoy (atrasado + cuota de hoy); si no
+  // debe nada, con la próxima cuota (next_installment_amount, de
+  // LoanController.js::getOne), para que el cobrador no tenga que
   // escribirlo a mano en el caso normal de "vengo a cobrar la cuota" —
   // sigue siendo editable por si el pago es parcial o distinto.
   useEffect(() => {
@@ -308,12 +320,13 @@ export default function PaymentsScreen({ route }) {
     };
   }, [session.token, canCreate, step]);
 
-  // Si lo que falta por pagar es menos que la cuota, se precarga el saldo (no se puede cobrar más de lo que debe).
+  // Si lo que falta por pagar es menos que ese monto, se precarga el saldo (no se puede cobrar más de lo que debe).
   // `display_balance` es el saldo total del plan (capital + interés que falta) de los créditos de interés fijo; en los
   // de interés sobre saldo no existe y no se topa, porque ahí el saldo es solo capital y la última cuota lleva además
   // el interés del período.
   const defaultAmountFor = (loanData) => {
-    let amt = Number(loanData?.next_installment_amount ?? loanData?.installment ?? 0);
+    const due = dueUntilToday(loanData);
+    let amt = due > 0 ? due : Number(loanData?.next_installment_amount ?? loanData?.installment ?? 0);
     const balance = loanData?.display_balance != null ? Number(loanData.display_balance) : null;
     if (balance != null && Number.isFinite(balance) && balance > 0 && balance < amt) amt = balance;
     amt = Math.round(amt * 100) / 100;
@@ -897,7 +910,7 @@ export default function PaymentsScreen({ route }) {
               scrollEnabled={false}
               renderItem={({ item }) => {
                 const daysOverdue = Number(item.days_overdue || 0);
-                const inArrears = daysOverdue > 0;
+                const inArrears = isLate(item);
                 return (
                 <Card style={styles.row} onPress={() => pickLoan(item)}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
@@ -982,6 +995,11 @@ export default function PaymentsScreen({ route }) {
               outlineStyle={{ borderRadius: RADIUS.md, borderColor: COLORS.border }}
               left={<TextInput.Icon icon="cash" />}
             />
+            {Number(loan?.overdue_amount) > 0 && (
+              <Text style={{ color: COLORS.danger, fontSize: 12, marginTop: SPACING.xs }}>
+                Debe hasta hoy {money(dueUntilToday(loan))} · en mora {money(loan.overdue_amount)}
+              </Text>
+            )}
             {usdMode && (
               <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: "700", marginTop: SPACING.xs }}>
                 Tipo de cambio de compra: {localSymbol()} {fxRate(usdRate.buy_rate)} por US$ 1 · equivale a {money(amountNio)}
