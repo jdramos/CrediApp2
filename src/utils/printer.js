@@ -97,6 +97,8 @@ export function openPrinterPicker() {
   return pickerHost ? pickerHost() : Promise.resolve(null);
 }
 
+const LINE_SPACING_24 = 42; // puntos (~5 mm)
+
 // Manda los bytes del ticket a la impresora indicada.
 async function sendTicket(printer, lines) {
   // Toda línea más larga que el ticket se parte por palabras (nombre del oficial, direcciones, etc.).
@@ -105,6 +107,8 @@ async function sendTicket(printer, lines) {
   // Al ancho de la impresora (32 o 24 letras): las líneas vienen armadas a 32.
   const bytes = buildEscPos(fitLines(lines, printer.cols), {
     accents: !!printer.accents,
+    // Las impresoras de 24 letras (letra grande) pegan los renglones con su espacio de fábrica.
+    lineSpacing: normalizeWidth(printer.cols) === 24 ? LINE_SPACING_24 : null,
     logoTop: logo?.top,
     logoBottom: logo?.bottom,
   });

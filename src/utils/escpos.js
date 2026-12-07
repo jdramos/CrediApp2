@@ -63,10 +63,12 @@ const validLogo = (l) =>
 // lines: array de strings (ya a 32 columnas). Devuelve Uint8Array con el trabajo completo:
 // iniciar, tabla de caracteres, las líneas, avance de papel (y corte si `cut`).
 // `logoTop` / `logoBottom` (opcionales): logo de la empresa en el encabezado y, más pequeño, al pie.
-export function buildEscPos(lines, { accents = false, feed = 4, cut = false, logoTop = null, logoBottom = null } = {}) {
+export function buildEscPos(lines, { accents = false, feed = 4, cut = false, logoTop = null, logoBottom = null, lineSpacing = null } = {}) {
   // ESC @: reiniciar la impresora. ESC ! 0: letra normal (Font A, tamaño 1x), por si la impresora quedó con
   // otra letra configurada (Credilix 07/12/2026: una imprimía 24 letras por renglón en vez de 32).
   const bytes = [ESC, 0x40, ESC, 0x21, 0x00];
+  // ESC 3 n: alto del renglón en puntos. Sin él se usa el de la impresora.
+  if (lineSpacing) bytes.push(ESC, 0x33, Math.max(0, Math.min(lineSpacing, 255)));
   if (accents) bytes.push(ESC, 0x74, 19); // ESC t 19: PC858
   else bytes.push(ESC, 0x74, 0); // ESC t 0: PC437 (solo se imprime ASCII)
   if (validLogo(logoTop)) bytes.push(...rasterLogo(logoTop), 0x0a);
