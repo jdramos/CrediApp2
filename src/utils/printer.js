@@ -2,7 +2,7 @@ import { Alert, Linking, PermissionsAndroid, Platform, ToastAndroid } from "reac
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { money } from "./format";
 import { buildEscPos, TEST_LINES } from "./escpos";
-import { fitLines, normalizeWidth, rulerLine } from "./ticketWidth";
+import { fitLines, lineSpacingFor, normalizeSpacing, normalizeWidth, rulerLine } from "./ticketWidth";
 import { bytesToBase64 } from "./pdfBuilder";
 import { getStoredPrintLogo } from "../offline/printLogo";
 import { buildCompactStatementReceiptLines } from "./compactStatement";
@@ -25,13 +25,13 @@ const PRINTER_KEY = "APP_PRINTER_V1";
 
 export const isPrinterFeatureAvailable = () => isBluetoothPrintAvailable();
 
-// { address, name, accents, cols } de la impresora guardada, o null. cols = letras por renglón (32 normal, 24 si la
-// impresora usa letra grande).
+// { address, name, accents, cols, spacing } de la impresora guardada, o null. cols = letras por renglón (32 normal, 24 si la
+// impresora usa letra grande). spacing = espacio entre renglones (null = automático).
 export async function getSavedPrinter() {
   try {
     const raw = await AsyncStorage.getItem(PRINTER_KEY);
     const p = raw ? JSON.parse(raw) : null;
-    return p?.address ? { address: p.address, name: p.name || p.address, accents: !!p.accents, cols: normalizeWidth(p.cols) } : null;
+    return p?.address ? { address: p.address, name: p.name || p.address, accents: !!p.accents, cols: normalizeWidth(p.cols), spacing: normalizeSpacing(p.spacing) } : null;
   } catch {
     return null;
   }
@@ -40,7 +40,13 @@ export async function getSavedPrinter() {
 export async function savePrinter(printer) {
   await AsyncStorage.setItem(
     PRINTER_KEY,
-    JSON.stringify({ address: printer.address, name: printer.name, accents: !!printer.accents, cols: normalizeWidth(printer.cols) }),
+    JSON.stringify({
+      address: printer.address,
+      name: printer.name,
+      accents: !!printer.accents,
+      cols: normalizeWidth(printer.cols),
+      spacing: normalizeSpacing(printer.spacing),
+    }),
   );
 }
 
@@ -97,8 +103,6 @@ export function openPrinterPicker() {
   return pickerHost ? pickerHost() : Promise.resolve(null);
 }
 
-const LINE_SPACING_24 = 42; // puntos (~5 mm)
-
 // Manda los bytes del ticket a la impresora indicada.
 async function sendTicket(printer, lines) {
   // Toda línea más larga que el ticket se parte por palabras (nombre del oficial, direcciones, etc.).
@@ -107,8 +111,8 @@ async function sendTicket(printer, lines) {
   // Al ancho de la impresora (32 o 24 letras): las líneas vienen armadas a 32.
   const bytes = buildEscPos(fitLines(lines, printer.cols), {
     accents: !!printer.accents,
-    // Las impresoras de 24 letras (letra grande) pegan los renglones con su espacio de fábrica.
-    lineSpacing: normalizeWidth(printer.cols) === 24 ? LINE_SPACING_24 : null,
+    // Espacio entre renglones elegido en la ventana de la impresora (o el automático).
+    lineSpacing: lineSpacingFor(printer.spacing, printer.cols),
     logoTop: logo?.top,
     logoBottom: logo?.bottom,
   });

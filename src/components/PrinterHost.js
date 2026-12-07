@@ -11,6 +11,7 @@ import {
   savePrinter,
   setPrinterPickerHost,
 } from "../utils/printer";
+import { SPACING_MAX, SPACING_MIN, lineSpacingFor, stepSpacing } from "../utils/ticketWidth";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SPACING } from "../theme/layout";
 
@@ -32,6 +33,7 @@ export default function PrinterHost() {
   const [selected, setSelected] = useState(null);
   const [accents, setAccents] = useState(false);
   const [cols, setCols] = useState(32);
+  const [spacing, setSpacing] = useState(null); // null = automático
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -65,6 +67,7 @@ export default function PrinterHost() {
             setSelected(saved?.address || null);
             setAccents(!!saved?.accents);
             setCols(saved?.cols || 32);
+            setSpacing(saved?.spacing ?? null);
           });
           refresh();
         }),
@@ -80,7 +83,7 @@ export default function PrinterHost() {
 
   const chosen = () => {
     const d = devices.find((x) => x.address === selected);
-    return d ? { address: d.address, name: d.name, accents, cols } : null;
+    return d ? { address: d.address, name: d.name, accents, cols, spacing } : null;
   };
 
   const onSave = async () => {
@@ -184,6 +187,27 @@ export default function PrinterHost() {
             </RadioButton.Group>
             <Text style={[styles.hint, { marginTop: 0 }]}>
               Si en el recibo los renglones se cortan y el final baja al siguiente, elija 24 y pruebe otra vez.
+            </Text>
+
+            <Text style={[styles.title, { marginTop: SPACING.sm, fontSize: 14 }]}>Espacio entre renglones</Text>
+            <View style={[styles.row, { gap: SPACING.xs, flexWrap: "wrap" }]}>
+              <Button compact mode="outlined" icon="minus" onPress={() => setSpacing(stepSpacing(spacing, cols, -1))} disabled={lineSpacingFor(spacing, cols) === SPACING_MIN}>
+                Menos
+              </Button>
+              <Button compact mode="outlined" icon="plus" onPress={() => setSpacing(stepSpacing(spacing, cols, 1))} disabled={lineSpacingFor(spacing, cols) === SPACING_MAX}>
+                Más
+              </Button>
+              <Text style={{ color: COLORS.text, fontWeight: "700", marginLeft: SPACING.xs }}>
+                {spacing === null ? "Automático" : `${(spacing / 8).toFixed(1)} mm`}
+              </Text>
+              {spacing !== null && (
+                <Button compact mode="text" onPress={() => setSpacing(null)}>
+                  Automático
+                </Button>
+              )}
+            </View>
+            <Text style={[styles.hint, { marginTop: 0 }]}>
+              Toque Más si las líneas salen pegadas, o Menos si el recibo sale muy largo. Pruebe y luego Guardar.
             </Text>
 
             <HelperText type="error" visible={!!error}>{error}</HelperText>

@@ -68,3 +68,17 @@ export const fitLines = (lines, width = BASE_WIDTH) => (lines || []).flatMap((l)
 
 // Regla para la prueba de impresión: debe caber en UN renglón.
 export const rulerLine = (width) => "1234567890".repeat(Math.ceil(width / 10)).slice(0, width);
+
+// Alto del renglón en puntos (8 puntos = 1 mm). null = automático: el de fábrica de la impresora en 32 letras y
+// 42 puntos en 24 letras, que con el de fábrica salen pegadas.
+export const SPACING_MIN = 22;
+export const SPACING_MAX = 70;
+export const SPACING_STEP = 4;
+export const normalizeSpacing = (v) => {
+  const n = Number(v);
+  return v === null || v === undefined || !Number.isFinite(n) || n <= 0 ? null : Math.min(SPACING_MAX, Math.max(SPACING_MIN, Math.round(n)));
+};
+// Lo que se manda a la impresora (null = no se manda nada).
+export const lineSpacingFor = (spacing, cols) => normalizeSpacing(spacing) ?? (normalizeWidth(cols) === 24 ? 42 : null);
+// Un paso más (dir = 1) o menos (dir = -1) de espacio; desde automático parte de lo que hoy sale impreso.
+export const stepSpacing = (spacing, cols, dir) => normalizeSpacing((lineSpacingFor(spacing, cols) ?? 30) + dir * SPACING_STEP);
