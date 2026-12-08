@@ -146,6 +146,9 @@ export default function ClientPortfolioScreen() {
 
   const [search, setSearch] = useState("");
   const [loans, setLoans] = useState([]);
+  // Política por empresa: con true la tarjeta muestra "a cobrar hoy" = cuota de
+  // hoy + mora anterior en vez de la próxima cuota sola (dueño 2026-12-07).
+  const [cuotaConMora, setCuotaConMora] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -302,6 +305,7 @@ export default function ClientPortfolioScreen() {
       }
       if (seq !== loadSeq.current) return;
       setLoans(res?.data || []);
+      setCuotaConMora(Boolean(res?.cuota_del_dia_incluye_mora));
       setMessage(res?.message || "");
       setCachedAt(stamp);
       // Expedientes por actualizar (solo alerta): si falla, la cartera igual se muestra.
@@ -929,9 +933,11 @@ export default function ClientPortfolioScreen() {
                 )}
                 <View style={styles.balancesRow}>
                   <View>
-                    <Text style={styles.balanceLabel}>Próxima cuota</Text>
+                    <Text style={styles.balanceLabel}>{cuotaConMora ? "A cobrar hoy" : "Próxima cuota"}</Text>
                     <Text style={styles.balanceValue}>
-                      {item.installment_amount != null ? money(item.installment_amount) : "—"}
+                      {cuotaConMora
+                        ? money(item.due_today_amount)
+                        : (item.installment_amount != null ? money(item.installment_amount) : "—")}
                     </Text>
                   </View>
                   <View>
