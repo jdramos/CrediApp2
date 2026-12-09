@@ -36,6 +36,8 @@ import LoanAlerts, { isIdentityFrozen } from "../components/LoanAlerts";
 import InfoUpdateBanner, { isInfoUpdateBlocked, BLOCKED_MESSAGE } from "../components/InfoUpdateBanner";
 import LoanRiskSummary from "../components/LoanRiskSummary";
 import RenewalDeductionCard, { renewalProblem } from "../components/RenewalDeductionCard";
+import ChargeField from "../components/ChargeField";
+import { CHARGE_MODES, amountFromPercent, modeFromSaved, percentForPayload } from "../utils/chargeMode";
 import CatalogPickerField from "../components/CatalogPickerField";
 import GuaranteeExtraFields, { guaranteeExtraPayload, guaranteeExtraSummary } from "../components/GuaranteeExtraFields";
 import useKeyboardModalStyle from "../components/useKeyboardModalStyle";
@@ -229,6 +231,14 @@ export default function NewLoanRequestScreen({ route, navigation }) {
   const [insurance, setInsurance] = useState(sim?.insurance ? formatAmountInput(String(sim.insurance)) : "");
   const [otherCharges, setOtherCharges] = useState(sim?.otherCharges ? formatAmountInput(String(sim.otherCharges)) : "");
   const [deduction, setDeduction] = useState("");
+  // Comisión, cargos administrativos y deducción: monto fijo o % del monto del crédito (igual que la web).
+  // fee / otherCharges / deduction siguen guardando el monto en moneda; en modo % se calculan desde el %.
+  const [feeMode, setFeeMode] = useState(CHARGE_MODES.AMOUNT);
+  const [feePct, setFeePct] = useState("");
+  const [otherMode, setOtherMode] = useState(CHARGE_MODES.AMOUNT);
+  const [otherPct, setOtherPct] = useState("");
+  const [deductionMode, setDeductionMode] = useState(CHARGE_MODES.AMOUNT);
+  const [deductionPct, setDeductionPct] = useState("");
   // Seguro escogido en la solicitud (igual que la web, 2026-11-13). insuranceChoice: "" = el del producto;
   // "none" = sin seguro; id = ese seguro. insuranceMode: "" = la del producto; CUOTAS / DESEMBOLSO.
   const [insuranceOptions, setInsuranceOptions] = useState({ enabled: false, data: [] });
@@ -524,6 +534,12 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     setBeneficiaryRelationship("");
     setOtherCharges("");
     setDeduction("");
+    setFeeMode(CHARGE_MODES.AMOUNT);
+    setFeePct("");
+    setOtherMode(CHARGE_MODES.AMOUNT);
+    setOtherPct("");
+    setDeductionMode(CHARGE_MODES.AMOUNT);
+    setDeductionPct("");
     setPromoterId(null);
     setVendorId(null);
     setExtra({});
@@ -775,10 +791,15 @@ export default function NewLoanRequestScreen({ route, navigation }) {
   useEffect(() => {
     const amt = toNumber(amount);
     if (selectedProduct) {
-      const feeValue = chargeFromProduct(selectedProduct, "fee", amt);
-      if (feeValue !== null) setFee(formatAmountInput(feeValue.toFixed(2)));
-      const otherValue = chargeFromProduct(selectedProduct, "other", amt);
-      if (otherValue !== null) setOtherCharges(formatAmountInput(otherValue.toFixed(2)));
+      // Si el producto fija un %, el cargo queda en modo % (el monto se calcula abajo y el servidor guarda el %).
+      if (chargeFromProduct(selectedProduct, "fee", amt) !== null) {
+        setFeeMode(CHARGE_MODES.PERCENT);
+        setFeePct(String(Number(selectedProduct.fee_percentage)));
+      }
+      if (chargeFromProduct(selectedProduct, "other", amt) !== null) {
+        setOtherMode(CHARGE_MODES.PERCENT);
+        setOtherPct(String(Number(selectedProduct.other_charges_percentage)));
+      }
     }
     // Prima del seguro escogido (o del producto, si la empresa aún no escoge seguro).
     const premium = insuranceEnabled
@@ -796,6 +817,18 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     if (premium !== null) setInsurance(formatAmountInput(premium.toFixed(2)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProduct, amount, insuranceEnabled, selectedInsurance?.id, selectedInsurance?.premium_value]);
+
+  // En modo % el monto del cargo sale del % y del monto del crédito (también cuando el monto cambia).
+  useEffect(() => {
+    const base = toNumber(amount);
+    const asText = (pct) => {
+      const v = amountFromPercent(base, pct);
+      return v > 0 ? formatAmountInput(v.toFixed(2)) : "";
+    };
+    if (feeMode === CHARGE_MODES.PERCENT) setFee(asText(feePct));
+    if (otherMode === CHARGE_MODES.PERCENT) setOtherCharges(asText(otherPct));
+    if (deductionMode === CHARGE_MODES.PERCENT) setDeduction(asText(deductionPct));
+  }, [amount, feeMode, feePct, otherMode, otherPct, deductionMode, deductionPct]);
 
   // Cuota estimada (ver canQuote arriba): va después del seguro porque depende de su forma de cobro.
   useEffect(() => {
@@ -1072,6 +1105,10 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       amount: toNumber(amount),
       fee: toNumber(fee) || 0,
       deduction: toNumber(deduction) || 0,
+      // % capturado (null = monto fijo): el servidor lo guarda y recalcula el cargo si el aprobador baja el monto.
+      fee_percentage: percentForPayload(feeMode, feePct),
+      other_charges_percentage: percentForPayload(otherMode, otherPct),
+      deduction_percentage: percentForPayload(deductionMode, deductionPct),
       term: Number(term),
       due_date: selectedFrequency?.tag === "V" ? dueDate : null,
       first_payment_date: !firstPaymentAuto && firstPaymentDate && selectedFrequency?.tag !== "V" ? firstPaymentDate : null,
@@ -1207,6 +1244,11 @@ export default function NewLoanRequestScreen({ route, navigation }) {
         setInterestRate(loan.interest_rate != null ? String(loan.interest_rate) : "");
         setDefaultedRate(loan.defaulted_rate ? String(loan.defaulted_rate) : "");
         setFee(Number(loan.fee) ? formatAmountInput(String(loan.fee)) : "");
+        {
+          const f = modeFromSaved(loan.fee_percentage);
+          setFeeMode(f.mode);
+          setFeePct(f.percent);
+        }
         // Descontado al desembolsar: la prima está en insurance_upfront.
         const upfrontMode = String(loan.insurance_charge_mode || "").toUpperCase() === "DESEMBOLSO";
         const premiumValue = upfrontMode ? loan.insurance_upfront : loan.insurance;
@@ -1219,6 +1261,14 @@ export default function NewLoanRequestScreen({ route, navigation }) {
         setBeneficiaryRelationship(loan.insurance_beneficiary_relationship || "");
         setOtherCharges(Number(loan.other_charges) ? formatAmountInput(String(loan.other_charges)) : "");
         setDeduction(Number(loan.deduction) ? formatAmountInput(String(loan.deduction)) : "");
+        {
+          const o = modeFromSaved(loan.other_charges_percentage);
+          setOtherMode(o.mode);
+          setOtherPct(o.percent);
+          const d = modeFromSaved(loan.deduction_percentage);
+          setDeductionMode(d.mode);
+          setDeductionPct(d.percent);
+        }
         setRenewalAllowed(!Number(loan.is_restructuring) && (!loan.modification_type || loan.modification_type === "NORMAL"));
         setRenewsLoanId(loan.modification_parent_loan_id || null);
         setPromoterId(loan.promoter_id ?? null);
@@ -1570,15 +1620,17 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                 outlineStyle={{ borderRadius: RADIUS.md }}
                 left={<TextInput.Icon icon="percent-outline" />}
               />
-              <TextInput
-                mode="outlined"
+              <ChargeField
                 label="Comisión por desembolso (opcional)"
-                value={fee}
-                onChangeText={setFee}
-                keyboardType="decimal-pad"
-                style={{ backgroundColor: COLORS.card, marginTop: SPACING.sm }}
-                outlineStyle={{ borderRadius: RADIUS.md }}
-                left={<TextInput.Icon icon="cash-minus" />}
+                icon="cash-minus"
+                mode={feeMode}
+                onModeChange={setFeeMode}
+                amount={fee}
+                onAmountChange={setFee}
+                percent={feePct}
+                onPercentChange={setFeePct}
+                loanAmount={amount}
+                style={{ marginTop: SPACING.sm }}
               />
               <TextInput
                 mode="outlined"
@@ -1591,25 +1643,29 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                 outlineStyle={{ borderRadius: RADIUS.md }}
                 left={<TextInput.Icon icon="shield-check-outline" />}
               />
-              <TextInput
-                mode="outlined"
+              <ChargeField
                 label="Cargos administrativos (opcional)"
-                value={otherCharges}
-                onChangeText={setOtherCharges}
-                keyboardType="decimal-pad"
-                style={{ backgroundColor: COLORS.card, marginTop: SPACING.sm }}
-                outlineStyle={{ borderRadius: RADIUS.md }}
-                left={<TextInput.Icon icon="file-document-outline" />}
+                icon="file-document-outline"
+                mode={otherMode}
+                onModeChange={setOtherMode}
+                amount={otherCharges}
+                onAmountChange={setOtherCharges}
+                percent={otherPct}
+                onPercentChange={setOtherPct}
+                loanAmount={amount}
+                style={{ marginTop: SPACING.sm }}
               />
-              <TextInput
-                mode="outlined"
+              <ChargeField
                 label="Deducción (opcional)"
-                value={deduction}
-                onChangeText={setDeduction}
-                keyboardType="decimal-pad"
-                style={{ backgroundColor: COLORS.card, marginTop: SPACING.sm }}
-                outlineStyle={{ borderRadius: RADIUS.md }}
-                left={<TextInput.Icon icon="cash-remove" />}
+                icon="cash-remove"
+                mode={deductionMode}
+                onModeChange={setDeductionMode}
+                amount={deduction}
+                onAmountChange={setDeduction}
+                percent={deductionPct}
+                onPercentChange={setDeductionPct}
+                loanAmount={amount}
+                style={{ marginTop: SPACING.sm }}
               />
             </View>
 
@@ -2041,13 +2097,13 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                 {[
                   selectedProduct ? ["Producto financiero", `${selectedProduct.code ? `${selectedProduct.code} · ` : ""}${selectedProduct.name}`] : null,
                   Number(defaultedRate) > 0 ? ["Tasa de mora", `${defaultedRate}%`] : null,
-                  toNumber(fee) > 0 ? ["Comisión por desembolso", money(toNumber(fee))] : null,
+                  toNumber(fee) > 0 ? ["Comisión por desembolso", `${money(toNumber(fee))}${feeMode === CHARGE_MODES.PERCENT ? ` (${feePct}%)` : ""}`] : null,
                   insuranceEnabled && selectedInsurance ? ["Seguro", selectedInsurance.name || "—"] : null,
                   toNumber(insurance) > 0
                     ? [insuranceUpfront > 0 ? "Seguro (descontado al desembolsar)" : "Cargos por seguros", money(toNumber(insurance))]
                     : null,
-                  toNumber(otherCharges) > 0 ? ["Cargos administrativos", money(toNumber(otherCharges))] : null,
-                  toNumber(deduction) > 0 ? ["Deducción", money(toNumber(deduction))] : null,
+                  toNumber(otherCharges) > 0 ? ["Cargos administrativos", `${money(toNumber(otherCharges))}${otherMode === CHARGE_MODES.PERCENT ? ` (${otherPct}%)` : ""}`] : null,
+                  toNumber(deduction) > 0 ? ["Deducción", `${money(toNumber(deduction))}${deductionMode === CHARGE_MODES.PERCENT ? ` (${deductionPct}%)` : ""}`] : null,
                   renewalPayoff > 0
                     ? [`Saldo a descontar (crédito #${renewalQuote.data?.loan?.credit_code || renewsLoanId})`, money(renewalPayoff)]
                     : null,
