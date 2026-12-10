@@ -6,13 +6,19 @@ export const getSessionModules = (token) => credimasterGet("/api/session/modules
 
 // ---- Saldos de cartera (permiso balances.ver; el servidor limita a las
 // sucursales del usuario) -- último cierre diario de saldos.
+// balance_type=FINAL: el corte de CIERRE (no el de apertura). Así la tarjeta
+// "Último cierre de saldos" muestra el último cierre real: mientras el día está
+// abierto, el cierre de ayer; al cerrar el día, el de hoy con sus movimientos.
+// Sin este parámetro el backend usa INITIAL (apertura) y no reflejaba los
+// movimientos del día aun después de cerrar.
+const CLOSE = "balance_type=FINAL";
 export const getPortfolioSummary = (token, branch_id) =>
-  credimasterGet(`/api/dashboard/balances-fast/summary${branch_id ? `?branch_id=${branch_id}` : ""}`, token);
+  credimasterGet(`/api/dashboard/balances-fast/summary?${CLOSE}${branch_id ? `&branch_id=${branch_id}` : ""}`, token);
 export const getPortfolioAging = (token, branch_id) =>
-  credimasterGet(`/api/dashboard/balances-fast/aging${branch_id ? `?branch_id=${branch_id}` : ""}`, token);
+  credimasterGet(`/api/dashboard/balances-fast/aging?${CLOSE}${branch_id ? `&branch_id=${branch_id}` : ""}`, token);
 export const getPortfolioRisk = (token, branch_id) =>
-  credimasterGet(`/api/dashboard/balances-fast/risk-breakdown${branch_id ? `?branch_id=${branch_id}` : ""}`, token);
-export const getPortfolioByBranch = (token) => credimasterGet("/api/dashboard/balances-fast/portfolio-by-branch", token);
+  credimasterGet(`/api/dashboard/balances-fast/risk-breakdown?${CLOSE}${branch_id ? `&branch_id=${branch_id}` : ""}`, token);
+export const getPortfolioByBranch = (token) => credimasterGet(`/api/dashboard/balances-fast/portfolio-by-branch?${CLOSE}`, token);
 
 // ---- Indicadores financieros (permiso contabilidad.ver): los 28 indicadores del
 // formato de la CONAMI con su análisis. `period` = YYYY-MM (sin él, el último
@@ -28,7 +34,7 @@ export const getFinancialPosition = (token, period) =>
 // Cartera total y en mora por mes (últimos cierres de cada mes) — permiso
 // balances.ver; `branch_id` opcional.
 export const getPortfolioByMonth = (token, branch_id) =>
-  credimasterGet(`/api/dashboard/balances-fast/portfolio-by-month${branch_id ? `?branch_id=${branch_id}` : ""}`, token);
+  credimasterGet(`/api/dashboard/balances-fast/portfolio-by-month?${CLOSE}${branch_id ? `&branch_id=${branch_id}` : ""}`, token);
 
 // Tablero gerencial del período (permiso balances.ver): colocación con su meta,
 // recuperación, clientes, saneados, tendencia de 12 meses y rankings, contra el
