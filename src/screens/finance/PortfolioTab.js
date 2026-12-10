@@ -11,6 +11,12 @@ import ShareCardHeader from "../../components/ShareCardHeader";
 import { shareImage } from "../../utils/shareImage";
 import { money } from "../../utils/format";
 import { todayISO } from "../../utils/date";
+
+// Hora local HH:MM del instante en que el servidor armó las tarjetas en vivo.
+const asOfTime = (iso) => {
+  const d = iso ? new Date(iso) : new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
 import { COLORS } from "../../theme/colors";
 import { RADIUS, SPACING } from "../../theme/layout";
 import { fin, Kpi, Row, Loading, ErrorBox, pct, Delta, StackedBars } from "./ui";
@@ -130,7 +136,7 @@ export default function PortfolioTab() {
               logoUrl={logoUrl}
               tenantName={session?.tenant?.commercial_name || session?.tenant?.legal_name}
               title="Saldos de cartera"
-              lines={[branchName, `Último cierre de saldos · consultado el ${todayISO()}`]}
+              lines={[branchName, s.live ? `En vivo · consultado el ${todayISO()} a las ${asOfTime(s.as_of)}` : `Último cierre de saldos · consultado el ${todayISO()}`, ...(s.live ? ["Provisión y rangos de atraso: último cierre"] : [])]}
             />
 
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm }}>
