@@ -5,6 +5,8 @@ import ViewShot, { captureRef } from "react-native-view-shot";
 import { SessionContext } from "../auth/SessionContext";
 import { useTenantLogo } from "../hooks/useTenantLogo";
 import PaymentReceiptCard from "./PaymentReceiptCard";
+import PaymentSummaryReceiptCard from "./PaymentSummaryReceiptCard";
+import usePaymentReceiptSummary from "../hooks/usePaymentReceiptSummary";
 import { appliedFromPaymentRow, buildFlatReceiptRows, buildReceiptRows, formatReceiptNumber, installmentDetailRows, totalBalanceBefore } from "../utils/receipt";
 import { buildPaymentMessage, openSms, phoneOf, sendReceiptImageWhatsApp } from "../utils/contact";
 import { printReceipt, buildPaymentReceiptLines } from "../utils/printer";
@@ -35,6 +37,8 @@ const styles = StyleSheet.create({
 export default function PaymentReceiptModal({ payment, onDismiss }) {
   const { session } = useContext(SessionContext);
   const logoUrl = useTenantLogo(session?.token);
+  // Recibo «resumen del crédito» (Dcredit): solo si la empresa lo activó; si no, el de siempre.
+  const summary = usePaymentReceiptSummary(session?.token, payment?.id);
   const shotRef = useRef(null);
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState("");
@@ -117,6 +121,17 @@ export default function PaymentReceiptModal({ payment, onDismiss }) {
           <>
             <ScrollView showsVerticalScrollIndicator={false}>
               <ViewShot ref={shotRef} options={{ format: "png", quality: 0.95 }} style={styles.shot}>
+                {summary ? (
+                  <PaymentSummaryReceiptCard
+                    copy
+                    tenantName={tenantName}
+                    logoUrl={logoUrl}
+                    summary={summary}
+                    customer={{ customer_name: payment.customer_name, identification: payment.customer_identification }}
+                    amount={payment.amount}
+                    balance={payment.balance_after}
+                  />
+                ) : (
                 <PaymentReceiptCard
                   copy
                   tenantName={tenantName}
@@ -140,6 +155,7 @@ export default function PaymentReceiptModal({ payment, onDismiss }) {
                   totalBefore={totalBefore}
                   installmentDetail={installmentDetailRows(payment.installments)}
                 />
+                )}
               </ViewShot>
             </ScrollView>
 

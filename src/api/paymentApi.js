@@ -58,3 +58,10 @@ export const getUsdRate = (token) => credimasterGet("/api/collections/usd-rate",
 // si el pago se hizo sin conexión, por `client_reference_id`. Es idempotente.
 export const recordUsdReceipt = (token, { payment_id, client_reference_id, foreign_amount, fx_rate }) =>
   credimasterPost("/api/collections/usd-receipt", { payment_id, client_reference_id, foreign_amount, fx_rate }, token);
+
+// Resumen del crédito para el recibo «resumen» (política recibo_app_formato del servidor):
+// { enabled, slogan, credit_code, loan_date, due_date, next_due_date, overdue_installments,
+// total_interest, installment_amount, total_paid, balance_after, payment_date, time,
+// applied_to, method_name }. Con la política apagada responde { enabled: false }. Permiso pagos.ver.
+export const getPaymentReceiptSummary = (token, paymentId) =>
+  credimasterGet(`/api/payments/${paymentId}/receipt-summary`, token);

@@ -42,6 +42,8 @@ import { buildFlatReceiptRows, buildReceiptRows, formatReceiptNumber, installmen
 import { buildPaymentMessage, openSms, phoneOf, sendReceiptImageWhatsApp } from "../utils/contact";
 import { buildShortPaymentSms, sendAutoPaymentSms } from "../utils/paymentSms";
 import PaymentReceiptCard from "../components/PaymentReceiptCard";
+import PaymentSummaryReceiptCard from "../components/PaymentSummaryReceiptCard";
+import usePaymentReceiptSummary from "../hooks/usePaymentReceiptSummary";
 import { todayISO } from "../utils/date";
 import { printReceipt, buildPaymentReceiptLines } from "../utils/printer";
 import { COLORS } from "../theme/colors";
@@ -303,6 +305,8 @@ export default function PaymentsScreen({ route }) {
 
   const businessDayStatus = useBusinessDayStatus(session.token, loan?.branch_id, session?.user?.branches);
   const logoUrl = useTenantLogo(session.token);
+  // Recibo «resumen del crédito» (Dcredit): solo si la empresa lo activó y el pago ya está en el servidor.
+  const receiptSummary = usePaymentReceiptSummary(session.token, result?.pendingOffline ? null : result?.payment_id);
 
   // Precarga el monto con lo que debe hasta hoy (atrasado + cuota de hoy); si no
   // debe nada, con la próxima cuota (next_installment_amount, de
@@ -1111,6 +1115,16 @@ export default function PaymentsScreen({ route }) {
             </View>
 
             <ViewShot ref={receiptShotRef} options={{ format: "png", quality: 0.95 }} style={{ gap: SPACING.md, backgroundColor: COLORS.bg }}>
+              {receiptSummary ? (
+                <PaymentSummaryReceiptCard
+                  tenantName={session?.tenant?.commercial_name || session?.tenant?.legal_name}
+                  logoUrl={logoUrl}
+                  summary={receiptSummary}
+                  customer={customer}
+                  amount={amountNio}
+                  balance={result?.loan?.display_balance ?? result?.loan?.current_balance}
+                />
+              ) : (
               <PaymentReceiptCard
                 tenantName={session?.tenant?.commercial_name || session?.tenant?.legal_name}
                 logoUrl={logoUrl}
@@ -1130,6 +1144,7 @@ export default function PaymentsScreen({ route }) {
                 totalBefore={receiptTotalBefore}
                 installmentDetail={installmentDetailRows(result?.installments)}
               />
+              )}
             </ViewShot>
 
             <HelperText type="error" visible={!!error}>{error}</HelperText>
