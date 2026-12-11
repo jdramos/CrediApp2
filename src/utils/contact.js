@@ -108,15 +108,49 @@ export async function openWhatsApp(phone, body, meta) {
   }
 }
 
+// Número en formato internacional sin "+" (el que usa WhatsApp), o "" si no hay.
+function whatsAppDigits(phone) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  const { prefix, digits: localLength } = currentCountry().phone;
+  if (digits.length === localLength) digits = `${prefix}${digits}`;
+  return digits;
+}
+
+// Android: abre WhatsApp directo en el chat del número con la imagen ya adjunta (el
+// cobrador solo toca «Enviar»). Usa WhatsApp y, si no está, WhatsApp Business.
+// Devuelve true si abrió el chat; false si no se pudo (sin WhatsApp, error de la
+// librería o del intent) para que quien llama use la hoja de compartir de siempre.
+async function shareImageToWhatsAppChat(uri, digits) {
+  if (Platform.OS !== "android" || !digits) return false;
+  try {
+    const Share = require("react-native-share").default;
+    for (const [social, pkg] of [
+      [Share.Social.WHATSAPP, "com.whatsapp"],
+      [Share.Social.WHATSAPPBUSINESS, "com.whatsapp.w4b"],
+    ]) {
+      const installed = await Share.isPackageInstalled(pkg).then((r) => !!(r?.isInstalled ?? r)).catch(() => false);
+      if (!installed) continue;
+      await Share.shareSingle({ social, whatsAppNumber: digits, url: uri, type: "image/png", failOnCancel: false });
+      return true;
+    }
+  } catch {
+    // cae a la hoja de compartir
+  }
+  return false;
+}
+
 // WhatsApp con la IMAGEN del comprobante (no texto). wa.me no puede adjuntar
-// archivos, así que se captura el comprobante y se abre la hoja de compartir del
-// sistema; el cobrador elige WhatsApp y el chat del cliente. Se reporta a la
-// oficina igual que el aviso de texto. `shotRef`: ref del ViewShot que envuelve
-// el comprobante. Lanza si no se pudo capturar/compartir.
+// archivos, así que se captura el comprobante: en Android se abre WhatsApp directo en
+// el chat del cliente con la imagen lista (shareImageToWhatsAppChat); si no se puede
+// (iPhone, sin WhatsApp, falla) se abre la hoja de compartir del sistema y el cobrador
+// elige WhatsApp y el chat. Se reporta a la oficina igual que el aviso de texto.
+// `shotRef`: ref del ViewShot que envuelve el comprobante. Lanza si no se pudo
+// capturar/compartir.
 export async function sendReceiptImageWhatsApp(shotRef, phone, meta) {
   const uri = await captureRef(shotRef, { format: "png", quality: 0.95 });
-  await shareImage(uri, "Comprobante de pago");
-  const digits = String(phone || "").replace(/\D/g, "");
+  const digits = whatsAppDigits(phone);
+  if (!(await shareImageToWhatsAppChat(uri, digits))) await shareImage(uri, "Comprobante de pago");
   reportManualNotice("MANUAL_WHATSAPP", digits || phone, "[Imagen del comprobante de pago]", meta);
 }
 
