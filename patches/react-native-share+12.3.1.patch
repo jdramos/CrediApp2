@@ -1,0 +1,86 @@
+diff --git a/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppShare.java b/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppShare.java
+index 17fb272..1f15134 100644
+--- a/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppShare.java
++++ b/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppShare.java
+@@ -25,23 +25,26 @@ public class WhatsAppShare extends SingleShareIntent {
+     @Override
+     public void open(ReadableMap options) throws ActivityNotFoundException {
+         super.open(options);
+-        
+-        if (options.hasKey("whatsAppNumber")) {
+-            try {                
+-                // create an empty conversation in case it's not on contacts
+-                this.getIntent().setComponent(new ComponentName(PACKAGE, START_CONVERSATION_CLASS)); 
+-                this.openIntentChooser();
+ 
+-                // leave room for the conversation to be created
+-                Thread.sleep(START_ACTIVITY_TIME_GAP_MS);   
+-
+-            } catch (Exception ex) {
+-                ex.printStackTrace();
++        // CrediApp: con número, se lanza WhatsApp directo (ACTION_SEND + package + jid)
++        // con la imagen adjunta. El flujo original abría primero una conversación vacía y
++        // luego el selector, y la imagen se perdía.
++        if (options.hasKey("whatsAppNumber")) {
++            android.app.Activity activity = this.reactContext.getCurrentActivity();
++            if (activity != null) {
++                this.getIntent().setComponent(null);
++                this.getIntent().setPackage(PACKAGE);
++                activity.startActivity(this.getIntent());
++                com.facebook.react.bridge.WritableMap reply = com.facebook.react.bridge.Arguments.createMap();
++                reply.putBoolean("success", true);
++                reply.putString("message", "OK");
++                TargetChosenReceiver.callbackResolve(reply);
++                return;
+             }
+         }
+ 
+         // restore default behavior to share to conversation
+-        this.getIntent().setComponent(null); 
++        this.getIntent().setComponent(null);
+ 
+         //  extra params here
+         this.openIntentChooser();
+diff --git a/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppBusinessShare.java b/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppBusinessShare.java
+index 47b377a..34ee2e3 100644
+--- a/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppBusinessShare.java
++++ b/node_modules/react-native-share/android/src/main/java/cl/json/social/WhatsAppBusinessShare.java
+@@ -25,23 +25,26 @@ public class WhatsAppBusinessShare extends SingleShareIntent {
+     @Override
+     public void open(ReadableMap options) throws ActivityNotFoundException {
+         super.open(options);
+-        
+-        if (options.hasKey("whatsAppNumber")) {
+-            try {                
+-                // create an empty conversation in case it's not on contacts
+-                this.getIntent().setComponent(new ComponentName(PACKAGE, START_CONVERSATION_CLASS)); 
+-                this.openIntentChooser();
+-
+-                // leave room for the conversation to be created
+-                Thread.sleep(START_ACTIVITY_TIME_GAP_MS);   
+ 
+-            } catch (Exception ex) {
+-                ex.printStackTrace();
++        // CrediApp: con número, se lanza WhatsApp directo (ACTION_SEND + package + jid)
++        // con la imagen adjunta. El flujo original abría primero una conversación vacía y
++        // luego el selector, y la imagen se perdía.
++        if (options.hasKey("whatsAppNumber")) {
++            android.app.Activity activity = this.reactContext.getCurrentActivity();
++            if (activity != null) {
++                this.getIntent().setComponent(null);
++                this.getIntent().setPackage(PACKAGE);
++                activity.startActivity(this.getIntent());
++                com.facebook.react.bridge.WritableMap reply = com.facebook.react.bridge.Arguments.createMap();
++                reply.putBoolean("success", true);
++                reply.putString("message", "OK");
++                TargetChosenReceiver.callbackResolve(reply);
++                return;
+             }
+         }
+ 
+         // restore default behavior to share to conversation
+-        this.getIntent().setComponent(null); 
++        this.getIntent().setComponent(null);
+ 
+         //  extra params here
+         this.openIntentChooser();
