@@ -225,6 +225,10 @@ export default function NewLoanRequestScreen({ route, navigation }) {
   // cambiar. Sugerida (auto) no se envía: al desembolsar otro día se recalcula.
   const [firstPaymentDate, setFirstPaymentDate] = useState("");
   const [firstPaymentAuto, setFirstPaymentAuto] = useState(true);
+  // Casilla «Interés de la primera cuota según los días» (CREDILIX 2026-12-14,
+  // igual que la web): con la política quincenal_primera_cuota_proporcional,
+  // en quincenal flat; marcada por defecto, se puede desmarcar por crédito.
+  const [prorateFirst, setProrateFirst] = useState(true);
   const [interestRate, setInterestRate] = useState(sim?.interestRate ? String(sim.interestRate) : "");
   const [defaultedRate, setDefaultedRate] = useState("");
   const [fee, setFee] = useState(sim?.fee ? formatAmountInput(String(sim.fee)) : "");
@@ -717,6 +721,12 @@ export default function NewLoanRequestScreen({ route, navigation }) {
   const productsEnabled = products.some((p) => p.status === "ACTIVE");
   const availableProducts = availableProductsFor(products, branchId, productId);
   const selectedProduct = products.find((p) => String(p.id) === String(productId)) || null;
+  // Flat: el tipo del producto si lo fija; si no, el de la empresa (sesión).
+  const loanIsFlat = selectedProduct?.interest_type_id
+    ? Number(selectedProduct.interest_type_id) === 2
+    : String(session?.tenant?.interest_type || "").toUpperCase() === "FLAT";
+  const prorationAvailable =
+    String(policies.quincenal_primera_cuota_proporcional ?? "").trim().toLowerCase() === "true" && quoteTag === "Q" && loanIsFlat;
   const lockedKeys = Object.keys(lockedValues(selectedProduct));
   // El límite propio del producto reemplaza al de la política general, salvo en una empresa normada (ahí rigen ambos).
   const productOverrides = (field) =>
@@ -857,6 +867,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
         branch_id: branchId,
         ...(productId ? { product_id: productId } : {}),
         ...(!firstPaymentAuto && firstPaymentDate && quoteTag !== "V" ? { first_payment_date: firstPaymentDate } : {}),
+        ...(prorationAvailable ? { prorate_first_installment: prorateFirst } : {}),
       })
         .then((table) => {
           if (!alive) return;
@@ -873,7 +884,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [canQuote, canZeroRate, amount, term, interestRate, quoteTag, branchId, requestDate, fee, insurance, insuranceUpfront, otherCharges, productId, session.token, firstPaymentAuto, firstPaymentAuto ? "" : firstPaymentDate]);
+  }, [canQuote, canZeroRate, amount, term, interestRate, quoteTag, branchId, requestDate, fee, insurance, insuranceUpfront, otherCharges, productId, session.token, firstPaymentAuto, firstPaymentAuto ? "" : firstPaymentDate, prorationAvailable, prorateFirst]);
 
   // Tipo de crédito, agrupación y moneda que fija el producto: no se pueden cambiar.
   useEffect(() => {
@@ -1112,6 +1123,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       term: Number(term),
       due_date: selectedFrequency?.tag === "V" ? dueDate : null,
       first_payment_date: !firstPaymentAuto && firstPaymentDate && selectedFrequency?.tag !== "V" ? firstPaymentDate : null,
+      prorate_first_installment: prorationAvailable ? prorateFirst : null,
       interest_type_id: 1,
       interest_type_name: "compound",
       interest_rate: interestRate ? Number(interestRate) : 0,
@@ -1280,6 +1292,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
           setFirstPaymentDate(String(loan.first_payment_date).slice(0, 10));
           setFirstPaymentAuto(false);
         }
+        setProrateFirst(loan.prorate_first_installment == null || Number(loan.prorate_first_installment) !== 0);
         const keep = {};
         COMPLEMENTARY_FIELDS.forEach(({ key }) => { if (loan[key] != null) keep[key] = loan[key]; });
         setExtra(keep);
@@ -1576,6 +1589,24 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                       Usar la fecha sugerida
                     </Button>
                   )}
+                </View>
+              )}
+              {prorationAvailable && (
+                <View style={{ marginTop: SPACING.xs }}>
+                  <Checkbox.Item
+                    label="Interés de la primera cuota según los días"
+                    status={prorateFirst ? "checked" : "unchecked"}
+                    onPress={() => setProrateFirst((v) => !v)}
+                    position="leading"
+                    style={{ paddingHorizontal: 0 }}
+                    labelStyle={{ textAlign: "left", color: COLORS.text }}
+                    testID="prorate-first-installment"
+                  />
+                  <HelperText type="info" visible style={{ paddingHorizontal: 0 }}>
+                    {prorateFirst
+                      ? "Cobra el interés de los días hasta la primera cuota; el resto se reparte en las demás."
+                      : "Todas las cuotas con el mismo interés."}
+                  </HelperText>
                 </View>
               )}
               <DateWheelPicker
