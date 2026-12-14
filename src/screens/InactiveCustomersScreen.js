@@ -33,6 +33,8 @@ const styles = StyleSheet.create({
   sub: { color: COLORS.muted, fontSize: 13 },
   empty: { textAlign: "center", color: COLORS.muted, marginTop: SPACING.xl, paddingHorizontal: SPACING.xl },
   phone: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  assignedBadge: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
+  assignedText: { color: COLORS.primary, fontWeight: "700", fontSize: 12 },
 });
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -57,8 +59,10 @@ export default function InactiveCustomersScreen() {
   const load = useCallback(async () => {
     setError("");
     try {
+      // `mine`: el backend devuelve la cartera del gestor MÁS los inactivos
+      // asignados a él (responsable). Sin `mine`, solo su cartera por collector_id.
       const { data, cachedAt: at } = await cachedFetch(`inactiveCustomers:${userId}`, () =>
-        listInactiveCustomers(session.token, collectorId ? { collector_id: collectorId } : {}),
+        listInactiveCustomers(session.token, { mine: 1, ...(collectorId ? { collector_id: collectorId } : {}) }),
       );
       setRows(data?.data?.rows || []);
       setCachedAt(at);
@@ -92,6 +96,12 @@ export default function InactiveCustomersScreen() {
       onPress={() => navigation.navigate("Clientes", { screen: "CustomerDetail", params: { customerId: r.customer_id } })}
     >
       <Text style={styles.name} numberOfLines={2}>{withCode(r.customer_name, r.customer_code)}</Text>
+      {Number(r.responsible_user_id) === Number(userId) && (
+        <View style={styles.assignedBadge}>
+          <MaterialCommunityIcons name="account-check" size={13} color={COLORS.primary} />
+          <Text style={styles.assignedText}>Asignado a mí</Text>
+        </View>
+      )}
       <Text style={styles.sub}>
         {r.days_inactive != null ? `Inactivo hace ${r.days_inactive} día${r.days_inactive === 1 ? "" : "s"}` : "Inactivo"}
         {r.last_end_date ? ` · terminó el ${ymdToDmy(r.last_end_date)}` : ""}
