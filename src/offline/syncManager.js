@@ -116,6 +116,7 @@ function processItem(token, item) {
       return markDelivered(token, item.payload.loanId, {
         deliveryNotes: item.payload.deliveryNotes,
         files: item.payload.files || [],
+        photoTypes: item.payload.photoTypes,
         deliveredAtDevice: item.payload.deliveredAtDevice,
       });
     case "DELIVERY_FAILED":

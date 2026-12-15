@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Text, Card, Button, ActivityIndicator, HelperText, IconButton, Portal, Modal, TextInput, Chip, Searchbar } from "react-native-paper";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { SessionContext } from "../auth/SessionContext";
-import { getPendingDeliveries, markDelivered, reportNotDelivered, MAX_DELIVERY_PHOTOS } from "../api/remittanceApi";
+import { getDeliveryPhotoTypes, getPendingDeliveries, markDelivered, reportNotDelivered, MAX_DELIVERY_PHOTOS } from "../api/remittanceApi";
 import { getCreditPolicies } from "../api/creditPolicyApi";
 import { isGalleryAllowed, pickImage } from "../utils/imagePicker";
 import { isNetworkError } from "../api/credimasterClient";
@@ -112,6 +112,16 @@ const styles = StyleSheet.create({
   photosRow: { flexDirection: "row", flexWrap: "wrap", gap: SPACING.sm, marginTop: SPACING.sm },
   thumb: { width: 76, height: 76, borderRadius: RADIUS.md, backgroundColor: COLORS.border },
   thumbWrap: { position: "relative" },
+  typeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SPACING.sm,
+    marginTop: SPACING.sm,
+    padding: SPACING.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+  },
   thumbRemove: { position: "absolute", top: -10, right: -10, margin: 0, backgroundColor: COLORS.card },
 });
 
@@ -139,7 +149,10 @@ export default function PendingDeliveriesScreen() {
   const [notice, setNotice] = useState("");
   const savingRef = useRef(false);
   const [notes, setNotes] = useState("");
+  // Cada foto lleva typeId: el renglón de la lista de la empresa (null = otra foto).
   const [photos, setPhotos] = useState([]);
+  // Lista de fotos que pide la empresa (vacía = fotos sueltas, como antes).
+  const [photoList, setPhotoList] = useState({ types: [], max: MAX_DELIVERY_PHOTOS });
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState("");
 
@@ -185,8 +198,19 @@ export default function PendingDeliveriesScreen() {
           setImageRequired(IMAGE_REQUIRED_TRUE.includes(String(policy?.policy_value || "").trim().toLowerCase()));
         })
         .catch(() => {});
-    }, [session.token]),
+      getDeliveryPhotoTypes(session.token, session.user.id)
+        .then(setPhotoList)
+        .catch(() => {}); // sin lista guardada: fotos sueltas; el servidor igual valida
+    }, [session.token, session.user.id]),
   );
+
+  // La lista aplica al marcar entregado; «No se pudo entregar» sigue con fotos sueltas.
+  const listTypes = mode === "deliver" ? photoList.types : [];
+  const maxPhotos = listTypes.length ? photoList.max : MAX_DELIVERY_PHOTOS;
+  // En una reestructuración no se entrega dinero: la lista se ofrece pero no se exige.
+  const listRequired = Number(active?.is_restructuring) !== 1;
+  const missingTypes = listRequired ? listTypes.filter((t) => t.is_mandatory && !photos.some((p) => p.typeId === t.id)) : [];
+  const loosePhotos = photos.map((p, i) => ({ p, i })).filter(({ p }) => !listTypes.some((t) => t.id === p.typeId));
 
   const openConfirm = (item, nextMode = "deliver") => {
     setActive(item);
@@ -200,10 +224,13 @@ export default function PendingDeliveriesScreen() {
 
   // Cámara dentro de la app (components/InAppCameraHost.js); con el permiso
   // «Subir fotos desde la galería» también deja elegir de la galería.
-  const capturePhoto = async () => {
+  // `typeId`: foto de la lista; tomarla otra vez reemplaza la anterior.
+  const capturePhoto = async (typeId = null) => {
     try {
       const file = await pickImage();
-      if (file) setPhotos((list) => [...list, file].slice(0, MAX_DELIVERY_PHOTOS));
+      if (!file) return;
+      setModalError("");
+      setPhotos((list) => [...(typeId ? list.filter((p) => p.typeId !== typeId) : list), { ...file, typeId }].slice(0, maxPhotos));
     } catch (e) {
       setModalError(e?.message ?? "No se pudo capturar la foto");
     }
@@ -228,18 +255,19 @@ export default function PendingDeliveriesScreen() {
     if (!(await ensureWorkday(session, "entregas"))) return;
     savingRef.current = true;
     const deliveredAtDevice = new Date().toISOString();
+    const photoTypes = listTypes.length ? photos.map((p) => p.typeId || null) : undefined;
     try {
       setSaving(true);
       setModalError("");
       try {
-        await markDelivered(session.token, active.loan_id, { deliveryNotes: notes, files: photos });
+        await markDelivered(session.token, active.loan_id, { deliveryNotes: notes, files: photos, photoTypes });
         setActive(null);
         load();
       } catch (e) {
         if (!isNetworkError(e)) throw e;
         await queueDelivery(
           "DELIVERY",
-          { deliveryNotes: notes, deliveredAtDevice },
+          { deliveryNotes: notes, deliveredAtDevice, photoTypes },
           `Entrega — crédito #${active.credit_code || active.loan_id} · ${active.customer_name}`,
           "Sin señal: la entrega quedó guardada con la hora en que la confirmaste y se envía sola cuando vuelva la red.",
         );
@@ -299,6 +327,10 @@ export default function PendingDeliveriesScreen() {
   };
 
   const confirmDelivery = () => {
+    if (missingTypes.length) {
+      setModalError(`Faltan fotos obligatorias: ${missingTypes.map((t) => t.title).join(", ")}.`);
+      return;
+    }
     if (imageRequired === true && !photos.length) {
       setModalError("Tomá al menos una foto de la entrega: es obligatoria.");
       return;
@@ -470,7 +502,9 @@ export default function PendingDeliveriesScreen() {
             <Text style={{ color: COLORS.text, fontWeight: "700", marginTop: SPACING.md }}>
               {mode === "failed"
                 ? "Fotos (opcional)"
-                : `Fotos de la entrega${imageRequired === true ? " (obligatoria, al menos una)" : imageRequired === false ? " (opcional)" : ""}`}
+                : listTypes.length
+                  ? `Fotos de la entrega${missingTypes.length ? ` (faltan ${missingTypes.length} obligatorias)` : ""}`
+                  : `Fotos de la entrega${imageRequired === true ? " (obligatoria, al menos una)" : imageRequired === false ? " (opcional)" : ""}`}
             </Text>
             <Text style={{ color: COLORS.muted, fontSize: 12 }}>
               {mode === "failed"
@@ -478,9 +512,47 @@ export default function PendingDeliveriesScreen() {
                 : "Evidencia de que le entregaste el dinero al cliente: el recibido, la firma o el dinero en la mano."}
             </Text>
 
-            {photos.length > 0 && (
+            {/* Lista de fotos de la empresa: un renglón por foto, con su indicación. */}
+            {listTypes.map((t) => {
+              const photo = photos.find((p) => p.typeId === t.id);
+              const required = t.is_mandatory && listRequired;
+              return (
+                <View key={t.id} style={styles.typeRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: COLORS.text, fontWeight: "700" }}>{t.title}</Text>
+                    <Text style={{ color: required && !photo ? COLORS.danger : COLORS.muted, fontSize: 12 }}>
+                      {photo ? "Lista" : required ? "Obligatoria" : "Opcional"}
+                    </Text>
+                    {!!t.description && <Text style={{ color: COLORS.muted, fontSize: 12 }}>{t.description}</Text>}
+                  </View>
+                  {photo && (
+                    <View style={styles.thumbWrap}>
+                      <Image source={{ uri: photo.uri }} style={styles.thumb} />
+                      <IconButton
+                        icon="close-circle"
+                        size={22}
+                        iconColor={COLORS.danger}
+                        style={styles.thumbRemove}
+                        onPress={() => setPhotos((list) => list.filter((p) => p.typeId !== t.id))}
+                        accessibilityLabel={`Quitar foto: ${t.title}`}
+                      />
+                    </View>
+                  )}
+                  <IconButton
+                    icon={photo ? "camera-retake-outline" : "camera-outline"}
+                    mode="outlined"
+                    iconColor={COLORS.primary}
+                    disabled={!photo && photos.length >= maxPhotos}
+                    onPress={() => capturePhoto(t.id)}
+                    accessibilityLabel={`${photo ? "Repetir" : "Tomar"} foto: ${t.title}`}
+                  />
+                </View>
+              );
+            })}
+
+            {loosePhotos.length > 0 && (
               <View style={styles.photosRow}>
-                {photos.map((p, i) => (
+                {loosePhotos.map(({ p, i }) => (
                   <View key={`${p.uri}-${i}`} style={styles.thumbWrap}>
                     <Image source={{ uri: p.uri }} style={styles.thumb} />
                     <IconButton
@@ -499,11 +571,11 @@ export default function PendingDeliveriesScreen() {
             <Button
               mode="outlined"
               icon="camera-outline"
-              onPress={capturePhoto}
-              disabled={photos.length >= MAX_DELIVERY_PHOTOS}
+              onPress={() => capturePhoto()}
+              disabled={photos.length >= maxPhotos - missingTypes.length}
               style={{ marginTop: SPACING.sm, borderRadius: RADIUS.md, alignSelf: "flex-start" }}
             >
-              {photos.length ? `Agregar otra foto (${photos.length}/${MAX_DELIVERY_PHOTOS})` : isGalleryAllowed() ? "Agregar foto" : "Tomar foto"}
+              {listTypes.length ? `Otra foto (${photos.length}/${maxPhotos})` : photos.length ? `Agregar otra foto (${photos.length}/${maxPhotos})` : isGalleryAllowed() ? "Agregar foto" : "Tomar foto"}
             </Button>
 
             <HelperText type="error" visible={!!modalError}>{modalError}</HelperText>
