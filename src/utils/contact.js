@@ -128,6 +128,10 @@ function whatsAppDigits(phone) {
 // teléfono (se puede cambiar en Más > «WhatsApp para comprobantes»). Devuelve null si
 // cancela la elección.
 const WA_PREF_KEY = "pref:whatsapp_package";
+// Envío del comprobante: directo al chat del cliente (por omisión) o abriendo WhatsApp
+// para que el cobrador escoja a quién. Preferencia por teléfono.
+const WA_DIRECT_KEY = "pref:whatsapp_direct";
+export const setWhatsAppDirect = (direct) => AsyncStorage.setItem(WA_DIRECT_KEY, direct ? "1" : "0").catch(() => {});
 const WA_APPS = [
   { pkg: "com.whatsapp", label: "WhatsApp", social: "WHATSAPP" },
   { pkg: "com.whatsapp.w4b", label: "WhatsApp Business", social: "WHATSAPPBUSINESS" },
@@ -135,7 +139,7 @@ const WA_APPS = [
 
 // Apps de WhatsApp instaladas (Android) y la que el cobrador tiene guardada como la suya.
 export async function getWhatsAppSetup() {
-  if (Platform.OS !== "android") return { apps: [], preferred: null };
+  if (Platform.OS !== "android") return { apps: [], preferred: null, direct: true };
   try {
     const Share = require("react-native-share").default;
     const apps = [];
@@ -144,9 +148,10 @@ export async function getWhatsAppSetup() {
       if (installed) apps.push(app);
     }
     const saved = await AsyncStorage.getItem(WA_PREF_KEY).catch(() => null);
-    return { apps, preferred: apps.find((a) => a.pkg === saved)?.pkg || null };
+    const direct = (await AsyncStorage.getItem(WA_DIRECT_KEY).catch(() => null)) !== "0";
+    return { apps, preferred: apps.find((a) => a.pkg === saved)?.pkg || null, direct };
   } catch {
-    return { apps: [], preferred: null };
+    return { apps: [], preferred: null, direct: true };
   }
 }
 
@@ -168,10 +173,11 @@ export function askWhatsAppChoice(apps, title = "¿Con cuál WhatsApp envía los
 }
 
 async function shareImageToWhatsAppChat(uri, digits) {
-  if (Platform.OS !== "android" || !digits) return false;
+  if (Platform.OS !== "android") return false;
   try {
     const Share = require("react-native-share").default;
-    const { apps, preferred } = await getWhatsAppSetup();
+    const { apps, preferred, direct } = await getWhatsAppSetup();
+    if (!digits && direct) return false;
     if (!apps.length) return false;
     let chosen = apps.length === 1 ? apps[0] : apps.find((a) => a.pkg === preferred);
     if (!chosen) {
@@ -180,7 +186,14 @@ async function shareImageToWhatsAppChat(uri, digits) {
       await setPreferredWhatsApp(pkg);
       chosen = apps.find((a) => a.pkg === pkg);
     }
-    await Share.shareSingle({ social: Share.Social[chosen.social], whatsAppNumber: digits, url: uri, type: "image/png", failOnCancel: false });
+    // Directo: abre el chat del cliente. Si no, abre WhatsApp con la imagen para escoger a quién.
+    await Share.shareSingle({
+      social: Share.Social[chosen.social],
+      ...(direct ? { whatsAppNumber: digits } : {}),
+      url: uri,
+      type: "image/png",
+      failOnCancel: false,
+    });
     return true;
   } catch {
     // cae a la hoja de compartir
