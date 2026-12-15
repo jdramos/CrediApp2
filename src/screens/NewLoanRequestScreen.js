@@ -36,6 +36,8 @@ import LoanAlerts, { isIdentityFrozen } from "../components/LoanAlerts";
 import InfoUpdateBanner, { isInfoUpdateBlocked, BLOCKED_MESSAGE } from "../components/InfoUpdateBanner";
 import LoanRiskSummary from "../components/LoanRiskSummary";
 import RenewalDeductionCard, { renewalProblem } from "../components/RenewalDeductionCard";
+import LoanGuarantorPicker from "../components/LoanGuarantorPicker";
+import { getGuarantorCandidates, getLoanGuarantors, addLoanGuarantor, removeLoanGuarantor } from "../api/loanGuarantorsApi";
 import ChargeField from "../components/ChargeField";
 import { CHARGE_MODES, amountFromPercent, modeFromSaved, percentForPayload } from "../utils/chargeMode";
 import CatalogPickerField from "../components/CatalogPickerField";
@@ -111,6 +113,10 @@ const styles = StyleSheet.create({
   successWrap: { alignItems: "center", justifyContent: "center", flex: 1, gap: SPACING.md, padding: SPACING.xl },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 },
 });
+
+// Filas de loan_guarantors -> { id (cliente fiador), rowId (fila a quitar), label }.
+const guarantorRows = (rows) =>
+  (Array.isArray(rows) ? rows : []).map((r) => ({ id: r.customer_id ?? `row${r.id}`, rowId: r.id, label: r.full_name || "Fiador" }));
 
 function StepHeader({ step, onBack, title }) {
   return (
@@ -277,6 +283,12 @@ export default function NewLoanRequestScreen({ route, navigation }) {
 
   // Garantías
   const [selectedGuaranteeIds, setSelectedGuaranteeIds] = useState([]);
+  // Fiadores (solo si la empresa los usa: política guarantor_requirement_mode distinta de NO_APLICA).
+  const [policiesLoaded, setPoliciesLoaded] = useState(false);
+  const [guarantorCandidates, setGuarantorCandidates] = useState([]);
+  const [selectedGuarantors, setSelectedGuarantors] = useState([]); // solicitud nueva: [{ id, label }] (id = cliente fiador)
+  const [savedGuarantors, setSavedGuarantors] = useState([]); // al modificar: los ya vinculados [{ id, rowId, label }]
+  const [guarantorBusy, setGuarantorBusy] = useState(false);
   const [showAddGuarantee, setShowAddGuarantee] = useState(false);
   const [newArticle, setNewArticle] = useState("");
   const [newSeries, setNewSeries] = useState("");
@@ -321,6 +333,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
         const map = {};
         (rows || []).forEach((p) => { map[p.policy_key] = p.policy_value; });
         setPolicies(map);
+        setPoliciesLoaded(true);
       })
       .catch(() => {});
   }, [session.token]);
@@ -371,6 +384,9 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     const key = (what) => `${session.user.id}:loanform:${what}:${customer.id}`;
     cachedFetch(key("evaluation"), () => getCurrentEvaluation(session.token, customer.id)).then((r) => setEvaluation(r.data)).catch(() => setEvaluation(null));
     cachedFetch(key("guarantees"), () => getCustomerGuarantees(session.token, customer.id)).then((r) => setGuarantees(asOwn(r.data || []))).catch(() => setGuarantees([]));
+    cachedFetch(`${session.user.id}:loanform:guarantors`, () => getGuarantorCandidates(session.token))
+      .then((r) => setGuarantorCandidates(Array.isArray(r.data) ? r.data : []))
+      .catch(() => setGuarantorCandidates([]));
     cachedFetch(key("checklist"), () => getCustomerChecklist(session.token, customer.id)).then((r) => setChecklist(Array.isArray(r.data) ? r.data : [])).catch(() => setChecklist([]));
     // Avisos que también muestra la web: cédula vencida, represtamo y deuda actual con la institución.
     // Son de ayuda: si no hay señal (o el rol no tiene el permiso) simplemente no se muestran.
@@ -486,6 +502,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     // el servidor respondía «Una o más garantías seleccionadas no existen» (Credilix #8223, 2026-11-26).
     if (customer && String(customer.id) !== String(c?.id)) {
       setSelectedGuaranteeIds([]);
+      setSelectedGuarantors([]);
       seenGuaranteeIds.current = new Set();
       setGuarantees([]);
     }
@@ -549,6 +566,8 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     setExtra({});
     setShowExtra(false);
     setSelectedGuaranteeIds([]);
+    setSelectedGuarantors([]);
+    setSavedGuarantors([]);
     seenGuaranteeIds.current = new Set();
     setGuarantees([]);
     setNewPhotos([]);
@@ -578,6 +597,10 @@ export default function NewLoanRequestScreen({ route, navigation }) {
 
   // Sin ninguna garantía seleccionada se pide confirmación antes de seguir.
   const continueFromGuarantees = () => {
+    if (guarantorRequired && guarantorsNow.length === 0) {
+      setError("Esta empresa exige al menos un fiador en el crédito.");
+      return;
+    }
     // Datos adicionales de la sección "Garantías y documentos": los obligatorios deben estar llenos.
     const guaranteeFields = fieldsInSection(customFields, "guarantees");
     const customProblem = firstCustomFieldError(guaranteeFields, customValues);
@@ -727,6 +750,53 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     : String(session?.tenant?.interest_type || "").toUpperCase() === "FLAT";
   const prorationAvailable =
     String(policies.quincenal_primera_cuota_proporcional ?? "").trim().toLowerCase() === "true" && quoteTag === "Q" && loanIsFlat;
+  // Fiadores: el producto puede fijar su propia exigencia; si no, rige la política de la empresa (OPCIONAL por omisión).
+  // NO_APLICA = la empresa no usa fiadores: no se muestra nada. Sin poder leer las políticas tampoco se muestra.
+  const guarantorMode = String(selectedProduct?.guarantor_requirement_mode || policies.guarantor_requirement_mode || "OPCIONAL").trim().toUpperCase();
+  const guarantorsEnabled = policiesLoaded && guarantorMode !== "NO_APLICA";
+  const guarantorRequired = guarantorsEnabled && guarantorMode === "OBLIGATORIO";
+  const guarantorsNow = editLoanId ? savedGuarantors : selectedGuarantors;
+  const guarantorOptions = guarantorCandidates.filter((c) => !customer || String(c.id) !== String(customer.id));
+
+  const reloadSavedGuarantors = async () => {
+    const rows = await getLoanGuarantors(session.token, editLoanId);
+    setSavedGuarantors(guarantorRows(rows));
+  };
+  const addGuarantor = async (c) => {
+    if (!editLoanId) {
+      setSelectedGuarantors((prev) => (prev.some((g) => String(g.id) === String(c.id)) ? prev : [...prev, { id: c.id, label: c.customer_name }]));
+      return;
+    }
+    try {
+      setGuarantorBusy(true);
+      setError("");
+      await addLoanGuarantor(session.token, editLoanId, c.id);
+      await reloadSavedGuarantors();
+    } catch (e) {
+      setError(e?.message || "No se pudo vincular el fiador.");
+    } finally {
+      setGuarantorBusy(false);
+    }
+  };
+  const removeGuarantor = (g) => {
+    if (!editLoanId) {
+      setSelectedGuarantors((prev) => prev.filter((x) => String(x.id) !== String(g.id)));
+      return;
+    }
+    confirmAction("Quitar fiador", `¿Quitar a ${g.label} de esta solicitud?`, async () => {
+      try {
+        setGuarantorBusy(true);
+        setError("");
+        await removeLoanGuarantor(session.token, g.rowId);
+        await reloadSavedGuarantors();
+      } catch (e) {
+        setError(e?.message || "No se pudo quitar el fiador.");
+      } finally {
+        setGuarantorBusy(false);
+      }
+    }, { confirmText: "Quitar", destructive: true });
+  };
+
   const lockedKeys = Object.keys(lockedValues(selectedProduct));
   // El límite propio del producto reemplaza al de la política general, salvo en una empresa normada (ahí rigen ambos).
   const productOverrides = (field) =>
@@ -1142,6 +1212,8 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       id_estado_credito: 1,
       // Solo las que el cliente tiene hoy (lista cargada del servidor): una garantía borrada o de otro cliente no se manda.
       guarantee_ids: selectedGuaranteeIds.filter((id) => guarantees.some((g) => String(g.id) === String(id))),
+      // Fiadores de la solicitud nueva (al modificar se vinculan aparte, al elegirlos).
+      ...(guarantorsEnabled && !editLoanId && selectedGuarantors.length ? { guarantor_customer_ids: selectedGuarantors.map((g) => Number(g.id)) } : {}),
       ...(productId ? { product_id: productId } : {}),
       // Al modificar se manda siempre (null = quitar el descuento).
       ...(renewalAllowed && (renewsLoanId || editLoanId) ? { renews_loan_id: renewsLoanId ? Number(renewsLoanId) : null } : {}),
@@ -1297,6 +1369,9 @@ export default function NewLoanRequestScreen({ route, navigation }) {
         COMPLEMENTARY_FIELDS.forEach(({ key }) => { if (loan[key] != null) keep[key] = loan[key]; });
         setExtra(keep);
         setEditFrequencyTag(loan.frequency || null);
+        getLoanGuarantors(session.token, editLoanId)
+          .then((rows) => { if (alive) setSavedGuarantors(guarantorRows(rows)); })
+          .catch(() => {});
       } catch (e) {
         if (alive) setEditError(e?.message ?? "No se pudo cargar la solicitud");
       }
@@ -1986,6 +2061,26 @@ export default function NewLoanRequestScreen({ route, navigation }) {
               </View>
             )}
 
+            {guarantorsEnabled && (
+              <View style={[styles.card, { marginTop: SPACING.md }]}>
+                <Text style={styles.cardTitle}>
+                  Fiadores{guarantorRequired ? " *" : ""}
+                </Text>
+                <Text style={[styles.muted, { marginBottom: SPACING.sm }]}>
+                  {guarantorRequired
+                    ? "Obligatorio: agregue al menos un fiador (cliente marcado como Fiador o Ambos)."
+                    : "Opcional — vincule uno o más fiadores (clientes marcados como Fiador o Ambos)."}
+                </Text>
+                <LoanGuarantorPicker
+                  candidates={guarantorOptions}
+                  selected={guarantorsNow}
+                  onAdd={addGuarantor}
+                  onRemove={removeGuarantor}
+                  disabled={guarantorBusy}
+                />
+              </View>
+            )}
+
             <HelperText type="error" visible={!!error}>{error}</HelperText>
 
             <Button
@@ -2153,6 +2248,12 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                   <View style={styles.summaryRow}>
                     <Text style={{ color: COLORS.muted }}>Promotor</Text>
                     <Text style={{ color: COLORS.text, fontWeight: "600" }}>{selectedPromoter.name}</Text>
+                  </View>
+                )}
+                {guarantorsEnabled && guarantorsNow.length > 0 && (
+                  <View style={styles.summaryRow}>
+                    <Text style={{ color: COLORS.muted }}>Fiadores</Text>
+                    <Text style={{ color: COLORS.text, fontWeight: "600", flexShrink: 1, textAlign: "right" }}>{guarantorsNow.map((g) => g.label).join(", ")}</Text>
                   </View>
                 )}
                 {selectedGuaranteeIds.length > 0 && (
