@@ -11,7 +11,7 @@ import { confirmAction } from "../utils/confirm";
 import { remindersEnabled, setRemindersEnabled, syncReminders, sendTestReminder } from "../notifications/reminders";
 import { workdayRequired } from "../tracking/workday";
 import { getSavedPrinter, openPrinterPicker } from "../utils/printer";
-import { getWhatsAppSetup, askWhatsAppChoice, setPreferredWhatsApp, setWhatsAppDirect } from "../utils/contact";
+import { getWhatsAppSetup, askWhatsAppChoice, setPreferredWhatsApp } from "../utils/contact";
 import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
@@ -88,16 +88,11 @@ export default function MoreScreen() {
   }, []);
 
   // Dos WhatsApp en el teléfono (WhatsApp y WhatsApp Business): cuál usa la app para los comprobantes.
-  const [waSetup, setWaSetup] = useState({ apps: [], preferred: null, direct: true });
+  const [waSetup, setWaSetup] = useState({ apps: [], preferred: null });
   const loadWhatsApp = () => getWhatsAppSetup().then(setWaSetup);
   useEffect(() => {
     loadWhatsApp();
   }, []);
-  const toggleWaDirect = async (direct) => {
-    setWaSetup((s) => ({ ...s, direct }));
-    await setWhatsAppDirect(direct);
-    setSnackbar(direct ? "Los comprobantes se enviarán directo al cliente" : "Al enviar, WhatsApp le dejará escoger a quién");
-  };
   const onChooseWhatsApp = async () => {
     const pkg = await askWhatsAppChoice(waSetup.apps, "¿Con cuál WhatsApp envía los comprobantes?");
     if (!pkg) return;
@@ -241,22 +236,6 @@ export default function MoreScreen() {
               descriptionNumberOfLines={3}
               left={(props) => <List.Icon {...props} icon="printer-wireless" color={COLORS.primary} />}
               onPress={() => openPrinterPicker().then(loadPrinter)}
-            />
-          </Animated.View>
-        )}
-
-        {Platform.OS === "android" && waSetup.apps.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(113).springify()} style={styles.card}>
-            <List.Item
-              title="Comprobante directo al cliente"
-              description={
-                waSetup.direct
-                  ? "Activado: se abre el chat del cliente con el comprobante. Desactívelo para escoger a quién enviarlo."
-                  : "Desactivado: WhatsApp le deja escoger a quién enviar el comprobante."
-              }
-              descriptionNumberOfLines={3}
-              left={(props) => <List.Icon {...props} icon="send-check" color={COLORS.primary} />}
-              right={() => <Switch value={waSetup.direct} onValueChange={toggleWaDirect} />}
             />
           </Animated.View>
         )}
