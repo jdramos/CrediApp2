@@ -755,6 +755,20 @@ export default function NewLoanRequestScreen({ route, navigation }) {
   const guarantorMode = String(selectedProduct?.guarantor_requirement_mode || policies.guarantor_requirement_mode || "OPCIONAL").trim().toUpperCase();
   const guarantorsEnabled = policiesLoaded && guarantorMode !== "NO_APLICA";
   const guarantorRequired = guarantorsEnabled && guarantorMode === "OBLIGATORIO";
+  // Interruptor por empresa de cada cargo que se captura al solicitar un crédito
+  // (fee_enabled / other_charges_enabled / deduction_enabled, políticas de
+  // crédito; por omisión encendido = no cambia a tenants existentes). Apagado =
+  // el campo se oculta y su valor -monto y %- se fuerza a 0/null en la cotización
+  // y en el payload; el backend también lo valida (no basta con ocultarlo). El
+  // seguro queda fuera: tiene su propio flujo.
+  const chargeEnabled = (key) => String(policies[`${key}_enabled`] ?? "true").trim().toLowerCase() !== "false";
+  const feeEnabled = chargeEnabled("fee");
+  const otherChargesEnabled = chargeEnabled("other_charges");
+  const deductionEnabled = chargeEnabled("deduction");
+  // Valores efectivos: un cargo apagado no cuenta (ni en montos ni en %).
+  const effFee = feeEnabled ? toNumber(fee) || 0 : 0;
+  const effOtherCharges = otherChargesEnabled ? toNumber(otherCharges) || 0 : 0;
+  const effDeduction = deductionEnabled ? toNumber(deduction) || 0 : 0;
   const guarantorsNow = editLoanId ? savedGuarantors : selectedGuarantors;
   const guarantorOptions = guarantorCandidates.filter((c) => !customer || String(c.id) !== String(customer.id));
 
@@ -853,7 +867,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
   // Prima que se resta del neto al desembolsar (las cuotas no llevan seguro).
   const insuranceUpfront = insuranceEnabled && effectiveInsuranceId && insuranceChargeMode === "DESEMBOLSO" ? toNumber(insurance) || 0 : 0;
   // Monto − deducción − seguro descontado: con esto se cancela el crédito a descontar.
-  const renewalNet = (toNumber(amount) || 0) - (toNumber(deduction) || 0) - insuranceUpfront;
+  const renewalNet = (toNumber(amount) || 0) - effDeduction - insuranceUpfront;
   const renewalPayoff = renewsLoanId && renewalQuote.data?.can_renew ? Number(renewalQuote.data.payoff_today || 0) : 0;
   const insurancePremiumLabel = (o) =>
     o.premium_type === "PORCENTAJE_MONTO" ? `${Number(o.premium_value || 0)} % del monto` : `${money(Number(o.premium_value || 0))} fijo`;
@@ -929,10 +943,10 @@ export default function NewLoanRequestScreen({ route, navigation }) {
         interest_rate: rate,
         term: months,
         requestDate,
-        fee: toNumber(fee),
+        fee: effFee,
         // Descontado al desembolsar: las cuotas no llevan seguro.
         insurance: insuranceUpfront > 0 ? 0 : toNumber(insurance),
-        other_charges: toNumber(otherCharges),
+        other_charges: effOtherCharges,
         frequency_id: quoteTag,
         branch_id: branchId,
         ...(productId ? { product_id: productId } : {}),
@@ -954,7 +968,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [canQuote, canZeroRate, amount, term, interestRate, quoteTag, branchId, requestDate, fee, insurance, insuranceUpfront, otherCharges, productId, session.token, firstPaymentAuto, firstPaymentAuto ? "" : firstPaymentDate, prorationAvailable, prorateFirst]);
+  }, [canQuote, canZeroRate, amount, term, interestRate, quoteTag, branchId, requestDate, effFee, insurance, insuranceUpfront, effOtherCharges, productId, session.token, firstPaymentAuto, firstPaymentAuto ? "" : firstPaymentDate, prorationAvailable, prorateFirst]);
 
   // Tipo de crédito, agrupación y moneda que fija el producto: no se pueden cambiar.
   useEffect(() => {
@@ -1112,7 +1126,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     }
     if (selectedFrequency?.tag === "V" && !dueDate) return "Ingrese la fecha de vencimiento";
     if (insuranceRequired && !effectiveInsuranceId) return "El producto exige seguro: escoja el seguro del crédito.";
-    if (insuranceUpfront > 0 && (toNumber(deduction) || 0) + insuranceUpfront >= amt) {
+    if (insuranceUpfront > 0 && effDeduction + insuranceUpfront >= amt) {
       return "La deducción más el seguro descontado no pueden ser mayores o iguales al monto.";
     }
     const renewalError = renewalAllowed ? renewalProblem({ renewsLoanId, quote: renewalQuote, net: renewalNet }) : null;
@@ -1184,12 +1198,14 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       vendor_id: vendorId || null,
       promoter_id: promoterId || null,
       amount: toNumber(amount),
-      fee: toNumber(fee) || 0,
-      deduction: toNumber(deduction) || 0,
+      // Cargo deshabilitado por política de la empresa: se fuerza a 0 (y su %
+      // a null) para que no viaje un valor viejo; el servidor también lo rechaza.
+      fee: effFee,
+      deduction: effDeduction,
       // % capturado (null = monto fijo): el servidor lo guarda y recalcula el cargo si el aprobador baja el monto.
-      fee_percentage: percentForPayload(feeMode, feePct),
-      other_charges_percentage: percentForPayload(otherMode, otherPct),
-      deduction_percentage: percentForPayload(deductionMode, deductionPct),
+      fee_percentage: feeEnabled ? percentForPayload(feeMode, feePct) : null,
+      other_charges_percentage: otherChargesEnabled ? percentForPayload(otherMode, otherPct) : null,
+      deduction_percentage: deductionEnabled ? percentForPayload(deductionMode, deductionPct) : null,
       term: Number(term),
       due_date: selectedFrequency?.tag === "V" ? dueDate : null,
       first_payment_date: !firstPaymentAuto && firstPaymentDate && selectedFrequency?.tag !== "V" ? firstPaymentDate : null,
@@ -1199,7 +1215,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
       interest_rate: interestRate ? Number(interestRate) : 0,
       defaulted_rate: defaultedRate ? Number(defaultedRate) : 0,
       insurance: toNumber(insurance) || 0,
-      other_charges: toNumber(otherCharges) || 0,
+      other_charges: effOtherCharges,
       frequency_id: selectedFrequency?.tag || null,
       branch_id: branchId,
       credit_evaluation_id: evaluation?.id || null,
@@ -1726,18 +1742,23 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                 outlineStyle={{ borderRadius: RADIUS.md }}
                 left={<TextInput.Icon icon="percent-outline" />}
               />
-              <ChargeField
-                label="Comisión por desembolso (opcional)"
-                icon="cash-minus"
-                mode={feeMode}
-                onModeChange={setFeeMode}
-                amount={fee}
-                onAmountChange={setFee}
-                percent={feePct}
-                onPercentChange={setFeePct}
-                loanAmount={amount}
-                style={{ marginTop: SPACING.sm }}
-              />
+              {/* Cada cargo se oculta si la empresa lo deshabilitó por política
+                  (fee/other_charges/deduction_enabled). El servidor también lo
+                  valida. El seguro queda fuera: tiene su propio flujo. */}
+              {feeEnabled && (
+                <ChargeField
+                  label="Comisión por desembolso (opcional)"
+                  icon="cash-minus"
+                  mode={feeMode}
+                  onModeChange={setFeeMode}
+                  amount={fee}
+                  onAmountChange={setFee}
+                  percent={feePct}
+                  onPercentChange={setFeePct}
+                  loanAmount={amount}
+                  style={{ marginTop: SPACING.sm }}
+                />
+              )}
               <TextInput
                 mode="outlined"
                 label={selectedInsurance && insuranceEnabled ? "Prima del seguro" : "Cargos por seguros (opcional)"}
@@ -1749,30 +1770,34 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                 outlineStyle={{ borderRadius: RADIUS.md }}
                 left={<TextInput.Icon icon="shield-check-outline" />}
               />
-              <ChargeField
-                label="Cargos administrativos (opcional)"
-                icon="file-document-outline"
-                mode={otherMode}
-                onModeChange={setOtherMode}
-                amount={otherCharges}
-                onAmountChange={setOtherCharges}
-                percent={otherPct}
-                onPercentChange={setOtherPct}
-                loanAmount={amount}
-                style={{ marginTop: SPACING.sm }}
-              />
-              <ChargeField
-                label="Deducción (opcional)"
-                icon="cash-remove"
-                mode={deductionMode}
-                onModeChange={setDeductionMode}
-                amount={deduction}
-                onAmountChange={setDeduction}
-                percent={deductionPct}
-                onPercentChange={setDeductionPct}
-                loanAmount={amount}
-                style={{ marginTop: SPACING.sm }}
-              />
+              {otherChargesEnabled && (
+                <ChargeField
+                  label="Cargos administrativos (opcional)"
+                  icon="file-document-outline"
+                  mode={otherMode}
+                  onModeChange={setOtherMode}
+                  amount={otherCharges}
+                  onAmountChange={setOtherCharges}
+                  percent={otherPct}
+                  onPercentChange={setOtherPct}
+                  loanAmount={amount}
+                  style={{ marginTop: SPACING.sm }}
+                />
+              )}
+              {deductionEnabled && (
+                <ChargeField
+                  label="Deducción (opcional)"
+                  icon="cash-remove"
+                  mode={deductionMode}
+                  onModeChange={setDeductionMode}
+                  amount={deduction}
+                  onAmountChange={setDeduction}
+                  percent={deductionPct}
+                  onPercentChange={setDeductionPct}
+                  loanAmount={amount}
+                  style={{ marginTop: SPACING.sm }}
+                />
+              )}
             </View>
 
             {renewalAllowed && (
@@ -2223,13 +2248,13 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                 {[
                   selectedProduct ? ["Producto financiero", `${selectedProduct.code ? `${selectedProduct.code} · ` : ""}${selectedProduct.name}`] : null,
                   Number(defaultedRate) > 0 ? ["Tasa de mora", `${defaultedRate}%`] : null,
-                  toNumber(fee) > 0 ? ["Comisión por desembolso", `${money(toNumber(fee))}${feeMode === CHARGE_MODES.PERCENT ? ` (${feePct}%)` : ""}`] : null,
+                  effFee > 0 ? ["Comisión por desembolso", `${money(effFee)}${feeMode === CHARGE_MODES.PERCENT ? ` (${feePct}%)` : ""}`] : null,
                   insuranceEnabled && selectedInsurance ? ["Seguro", selectedInsurance.name || "—"] : null,
                   toNumber(insurance) > 0
                     ? [insuranceUpfront > 0 ? "Seguro (descontado al desembolsar)" : "Cargos por seguros", money(toNumber(insurance))]
                     : null,
-                  toNumber(otherCharges) > 0 ? ["Cargos administrativos", `${money(toNumber(otherCharges))}${otherMode === CHARGE_MODES.PERCENT ? ` (${otherPct}%)` : ""}`] : null,
-                  toNumber(deduction) > 0 ? ["Deducción", `${money(toNumber(deduction))}${deductionMode === CHARGE_MODES.PERCENT ? ` (${deductionPct}%)` : ""}`] : null,
+                  effOtherCharges > 0 ? ["Cargos administrativos", `${money(effOtherCharges)}${otherMode === CHARGE_MODES.PERCENT ? ` (${otherPct}%)` : ""}`] : null,
+                  effDeduction > 0 ? ["Deducción", `${money(effDeduction)}${deductionMode === CHARGE_MODES.PERCENT ? ` (${deductionPct}%)` : ""}`] : null,
                   renewalPayoff > 0
                     ? [`Saldo a descontar (crédito #${renewalQuote.data?.loan?.credit_code || renewsLoanId})`, money(renewalPayoff)]
                     : null,
@@ -2272,7 +2297,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
                 quote={quote}
                 termMonths={Number(term)}
                 amount={toNumber(amount)}
-                deduction={toNumber(deduction)}
+                deduction={effDeduction}
                 insuranceUpfront={insuranceUpfront}
                 evaluation={evaluation}
                 guaranteeValue={guarantees
