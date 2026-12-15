@@ -11,6 +11,7 @@ import { confirmAction } from "../utils/confirm";
 import { remindersEnabled, setRemindersEnabled, syncReminders, sendTestReminder } from "../notifications/reminders";
 import { workdayRequired } from "../tracking/workday";
 import { getSavedPrinter, openPrinterPicker } from "../utils/printer";
+import { getWhatsAppSetup, askWhatsAppChoice, setPreferredWhatsApp } from "../utils/contact";
 import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
@@ -85,6 +86,20 @@ export default function MoreScreen() {
   useEffect(() => {
     remindersEnabled().then(setRemindersOn);
   }, []);
+
+  // Dos WhatsApp en el teléfono (WhatsApp y WhatsApp Business): cuál usa la app para los comprobantes.
+  const [waSetup, setWaSetup] = useState({ apps: [], preferred: null });
+  const loadWhatsApp = () => getWhatsAppSetup().then(setWaSetup);
+  useEffect(() => {
+    loadWhatsApp();
+  }, []);
+  const onChooseWhatsApp = async () => {
+    const pkg = await askWhatsAppChoice(waSetup.apps, "¿Con cuál WhatsApp envía los comprobantes?");
+    if (!pkg) return;
+    await setPreferredWhatsApp(pkg);
+    await loadWhatsApp();
+    setSnackbar("Listo: los comprobantes se enviarán con " + (waSetup.apps.find((a) => a.pkg === pkg)?.label || "WhatsApp"));
+  };
 
   const loadPrinter = () => getSavedPrinter().then((p) => setPrinterName(p?.name || ""));
   useEffect(() => {
@@ -221,6 +236,22 @@ export default function MoreScreen() {
               descriptionNumberOfLines={3}
               left={(props) => <List.Icon {...props} icon="printer-wireless" color={COLORS.primary} />}
               onPress={() => openPrinterPicker().then(loadPrinter)}
+            />
+          </Animated.View>
+        )}
+
+        {Platform.OS === "android" && waSetup.apps.length > 1 && (
+          <Animated.View entering={FadeInDown.delay(115).springify()} style={styles.card}>
+            <List.Item
+              title="WhatsApp para comprobantes"
+              description={
+                waSetup.preferred
+                  ? `Usa: ${waSetup.apps.find((a) => a.pkg === waSetup.preferred)?.label} — toque para cambiar`
+                  : "Sin elegir — toque para escoger cuál WhatsApp usar"
+              }
+              descriptionNumberOfLines={3}
+              left={(props) => <List.Icon {...props} icon="whatsapp" color={COLORS.primary} />}
+              onPress={onChooseWhatsApp}
             />
           </Animated.View>
         )}

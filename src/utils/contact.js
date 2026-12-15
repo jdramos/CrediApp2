@@ -1,4 +1,5 @@
 import { Alert, Linking, Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { captureRef } from "react-native-view-shot";
 import { money } from "./format";
 import { shareImage } from "./shareImage";
@@ -121,19 +122,66 @@ function whatsAppDigits(phone) {
 // cobrador solo toca «Enviar»). Usa WhatsApp y, si no está, WhatsApp Business.
 // Devuelve true si abrió el chat; false si no se pudo (sin WhatsApp, error de la
 // librería o del intent) para que quien llama use la hoja de compartir de siempre.
+//
+// Si el teléfono tiene WhatsApp y WhatsApp Business (dos números en un celular), se
+// usa el que el cobrador eligió: la primera vez se le pregunta y se recuerda en el
+// teléfono (se puede cambiar en Más > «WhatsApp para comprobantes»). Devuelve null si
+// cancela la elección.
+const WA_PREF_KEY = "pref:whatsapp_package";
+const WA_APPS = [
+  { pkg: "com.whatsapp", label: "WhatsApp", social: "WHATSAPP" },
+  { pkg: "com.whatsapp.w4b", label: "WhatsApp Business", social: "WHATSAPPBUSINESS" },
+];
+
+// Apps de WhatsApp instaladas (Android) y la que el cobrador tiene guardada como la suya.
+export async function getWhatsAppSetup() {
+  if (Platform.OS !== "android") return { apps: [], preferred: null };
+  try {
+    const Share = require("react-native-share").default;
+    const apps = [];
+    for (const app of WA_APPS) {
+      const installed = await Share.isPackageInstalled(app.pkg).then((r) => !!(r?.isInstalled ?? r)).catch(() => false);
+      if (installed) apps.push(app);
+    }
+    const saved = await AsyncStorage.getItem(WA_PREF_KEY).catch(() => null);
+    return { apps, preferred: apps.find((a) => a.pkg === saved)?.pkg || null };
+  } catch {
+    return { apps: [], preferred: null };
+  }
+}
+
+export const setPreferredWhatsApp = (pkg) => AsyncStorage.setItem(WA_PREF_KEY, pkg).catch(() => {});
+
+// Pregunta con cuál WhatsApp enviar; devuelve el paquete elegido o null si cancela.
+export function askWhatsAppChoice(apps, title = "¿Con cuál WhatsApp envía los comprobantes?") {
+  return new Promise((resolve) => {
+    Alert.alert(
+      title,
+      "Este teléfono tiene dos WhatsApp. Se recordará su elección; puede cambiarla en Más > WhatsApp para comprobantes.",
+      [
+        ...apps.map((a) => ({ text: a.label, onPress: () => resolve(a.pkg) })),
+        { text: "Cancelar", style: "cancel", onPress: () => resolve(null) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    );
+  });
+}
+
 async function shareImageToWhatsAppChat(uri, digits) {
   if (Platform.OS !== "android" || !digits) return false;
   try {
     const Share = require("react-native-share").default;
-    for (const [social, pkg] of [
-      [Share.Social.WHATSAPP, "com.whatsapp"],
-      [Share.Social.WHATSAPPBUSINESS, "com.whatsapp.w4b"],
-    ]) {
-      const installed = await Share.isPackageInstalled(pkg).then((r) => !!(r?.isInstalled ?? r)).catch(() => false);
-      if (!installed) continue;
-      await Share.shareSingle({ social, whatsAppNumber: digits, url: uri, type: "image/png", failOnCancel: false });
-      return true;
+    const { apps, preferred } = await getWhatsAppSetup();
+    if (!apps.length) return false;
+    let chosen = apps.length === 1 ? apps[0] : apps.find((a) => a.pkg === preferred);
+    if (!chosen) {
+      const pkg = await askWhatsAppChoice(apps);
+      if (!pkg) return null;
+      await setPreferredWhatsApp(pkg);
+      chosen = apps.find((a) => a.pkg === pkg);
     }
+    await Share.shareSingle({ social: Share.Social[chosen.social], whatsAppNumber: digits, url: uri, type: "image/png", failOnCancel: false });
+    return true;
   } catch {
     // cae a la hoja de compartir
   }
@@ -150,7 +198,9 @@ async function shareImageToWhatsAppChat(uri, digits) {
 export async function sendReceiptImageWhatsApp(shotRef, phone, meta) {
   const uri = await captureRef(shotRef, { format: "png", quality: 0.95 });
   const digits = whatsAppDigits(phone);
-  if (!(await shareImageToWhatsAppChat(uri, digits))) await shareImage(uri, "Comprobante de pago");
+  const sent = await shareImageToWhatsAppChat(uri, digits);
+  if (sent === null) return; // canceló la elección del WhatsApp: no se envía ni se reporta
+  if (!sent) await shareImage(uri, "Comprobante de pago");
   reportManualNotice("MANUAL_WHATSAPP", digits || phone, "[Imagen del comprobante de pago]", meta);
 }
 
