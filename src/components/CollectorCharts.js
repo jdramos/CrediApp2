@@ -65,7 +65,10 @@ const effColor = (pct) => (pct >= 80 ? COLORS.success : pct >= 50 ? COLORS.warni
 // mora y cartera en riesgo, cobrado de los últimos 7 días (barras), meta del mes
 // (barra de avance) y antigüedad de la mora por categoría (barras). `data` es la
 // respuesta de GET /api/collections/productivity/:collectorId.
-export default function CollectorCharts({ data }) {
+// `period`: período elegido en Supervisión. Si no es el mes, el bloque «Meta de cobro del mes»
+// (acumulado del mes) no se muestra: en su lugar va `periodSummary` ({ title, collected,
+// payments, goal, effectiveness }) con lo cobrado y la meta del período elegido.
+export default function CollectorCharts({ data, period = "month", periodSummary = null }) {
   const p = data?.portfolio;
   const m = data?.month;
   if (!p || !m) return null;
@@ -107,6 +110,30 @@ export default function CollectorCharts({ data }) {
         <Text style={styles.muted}>Total de la semana: {money(weekTotal)}</Text>
       </View>
 
+      {period !== "month" && periodSummary && (
+        <View style={styles.card}>
+          <Text variant="titleMedium" style={styles.cardTitle}>{periodSummary.title}</Text>
+          <Row
+            label={`Cobrado${periodSummary.payments != null ? ` (${periodSummary.payments} pago${periodSummary.payments === 1 ? "" : "s"})` : ""}`}
+            value={money(periodSummary.collected)}
+            color={COLORS.success}
+          />
+          <Row label="Meta" value={money(periodSummary.goal)} />
+          {periodSummary.effectiveness != null && (
+            <>
+              <Row label="Avance de la meta" value={`${periodSummary.effectiveness}%`} color={effColor(periodSummary.effectiveness)} />
+              <ProgressBar progress={Math.min(periodSummary.effectiveness, 100) / 100} color={effColor(periodSummary.effectiveness)} style={{ height: 8, borderRadius: 4 }} />
+            </>
+          )}
+          {periodSummary.goal > periodSummary.collected ? (
+            <Row label="Falta por cobrar" value={money(periodSummary.goal - periodSummary.collected)} color={COLORS.danger} />
+          ) : (
+            <Row label="Meta" value="¡Cumplida!" color={COLORS.success} />
+          )}
+        </View>
+      )}
+
+      {period === "month" && (
       <View style={styles.card}>
         <Text variant="titleMedium" style={styles.cardTitle}>Meta de cobro del mes</Text>
         <Row label="Cobrado" value={money(m.collected_amount)} color={COLORS.success} />
@@ -128,6 +155,7 @@ export default function CollectorCharts({ data }) {
           color={diffPct == null ? undefined : diffPct >= 0 ? COLORS.success : COLORS.danger}
         />
       </View>
+      )}
 
       {aging.length > 0 && (
         <View style={styles.card}>

@@ -428,6 +428,12 @@ export default function TeamProductivityScreen() {
                 period,
                 base,
                 view,
+                summary: {
+                  collected_amount: r.collected_amount,
+                  payments_count: r.payments_count,
+                  goal_amount: r.goal_amount,
+                  effectiveness_pct: r.effectiveness_pct,
+                },
               })
             }
           >

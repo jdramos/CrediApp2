@@ -192,7 +192,23 @@ export default function CollectorDetailScreen() {
               </View>
             )}
 
-            {charts?.linked !== false && <CollectorCharts data={charts} />}
+            {charts?.linked !== false && (
+              <CollectorCharts
+                data={charts}
+                period={params.period || "month"}
+                periodSummary={
+                  params.summary
+                    ? {
+                        title: `Meta de cobro (${periodText})`,
+                        collected: params.summary.collected_amount || 0,
+                        payments: params.summary.payments_count ?? null,
+                        goal: params.summary.goal_amount || 0,
+                        effectiveness: params.summary.effectiveness_pct ?? null,
+                      }
+                    : null
+                }
+              />
+            )}
 
             <View style={styles.card}>
               <Text variant="titleMedium" style={styles.cardTitle}>
