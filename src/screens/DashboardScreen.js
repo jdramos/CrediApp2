@@ -306,6 +306,15 @@ export default function DashboardScreen() {
               onPress={() => navigation.navigate("Clientes")}
             />
           )}
+          {canInactive && !showCollectorHome && (
+            <ActionTile
+              icon="account-clock-outline"
+              title="Inactivos"
+              subtitle="Asignados y por renovar"
+              gradient={GRADIENTS.primary}
+              onPress={() => navigation.navigate("InactiveCustomers")}
+            />
+          )}
           {canPay && (
             <ActionTile
               icon="format-list-checks"
