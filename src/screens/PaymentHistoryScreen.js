@@ -12,6 +12,8 @@ import { paymentsCacheKey, PAYMENTS_PAGE_SIZE } from "../offline/paymentData";
 import OfflineNotice from "../components/OfflineNotice";
 import PaymentEvidenceModal from "../components/PaymentEvidenceModal";
 import PaymentReceiptModal from "../components/PaymentReceiptModal";
+import VoidPaymentDialog from "../components/VoidPaymentDialog";
+import { canVoidPayment } from "../utils/voidPayment";
 import { usePendingPayments } from "../offline/pendingPayments";
 import { money } from "../utils/format";
 import { formatReceiptNumber } from "../utils/receipt";
@@ -107,6 +109,7 @@ export default function PaymentHistoryScreen() {
   const [evidenceFor, setEvidenceFor] = useState(null);
   const canCreate = session?.permissions?.includes("pagos.insertar");
   const [receiptFor, setReceiptFor] = useState(null);
+  const [voidFor, setVoidFor] = useState(null);
   const requestId = useRef(0);
 
   const load = useCallback(
@@ -207,6 +210,17 @@ export default function PaymentHistoryScreen() {
           <Chip compact icon="receipt-text-outline" style={{ backgroundColor: COLORS.primarySoft }} onPress={() => setReceiptFor(p)}>
             Comprobante
           </Chip>
+          {canVoidPayment(session, p.payment_date) && (
+            <Chip
+              compact
+              icon="close-circle-outline"
+              style={{ backgroundColor: COLORS.warningSoft }}
+              textStyle={{ color: COLORS.danger }}
+              onPress={() => setVoidFor({ id: p.id, amount: p.amount, detail: withCode(p.customer_name, p.customer_code) })}
+            >
+              Anular
+            </Chip>
+          )}
           {hasEvidence && (
             <>
             {p.evidence_photo > 0 && (
@@ -332,6 +346,7 @@ export default function PaymentHistoryScreen() {
       )}
 
       <PaymentReceiptModal payment={receiptFor} onDismiss={() => setReceiptFor(null)} />
+      <VoidPaymentDialog payment={voidFor} onDismiss={() => setVoidFor(null)} onDone={() => load(1)} />
       <PaymentEvidenceModal
         paymentId={evidenceFor?.id}
         subtitle={evidenceFor ? `${withCode(evidenceFor.customer_name, evidenceFor.customer_code)} — Crédito #${evidenceFor.credit_code || evidenceFor.loan_id}` : ""}

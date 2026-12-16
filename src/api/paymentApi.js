@@ -1,4 +1,4 @@
-import { credimasterGet, credimasterPost } from "./credimasterClient";
+import { credimasterGet, credimasterPut, credimasterPost } from "./credimasterClient";
 
 // Formas de pago activas (efectivo, transferencia, etc.) — permiso
 // pagos.ver.
@@ -14,6 +14,11 @@ export const simulatePayment = (token, { loan_id, payment_date, payment_amount }
 // campos anidados bajo "params", no al nivel raíz.
 export const createPayment = (token, params) =>
   credimasterPost("/api/payments", { params }, token);
+
+// Anular un pago ya registrado — permiso pagos.revertir (y pagos.revertir.dias_cerrados si es
+// de un día anterior); el día de hoy de la sucursal debe estar abierto. `reason` obligatorio.
+export const voidPayment = (token, paymentId, reason) =>
+  credimasterPut(`/api/payments/${paymentId}`, { paymentIds: [paymentId], reason }, token);
 
 // Historial de pagos ya registrados — permiso pagos.ver. `params` admite
 // dateFrom/dateTo/branchId (query string tal cual, todos opcionales).

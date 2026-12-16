@@ -9,6 +9,8 @@ import { SessionContext } from "../auth/SessionContext";
 import { getAccountStatement } from "../api/loanApi";
 import { cachedFetch } from "../offline/cache";
 import { statementCacheKey } from "../offline/paymentData";
+import VoidPaymentDialog from "../components/VoidPaymentDialog";
+import { canVoidPayment } from "../utils/voidPayment";
 import OfflineNotice from "../components/OfflineNotice";
 import { isNetworkError } from "../api/credimasterClient";
 import { useTenantLogo } from "../hooks/useTenantLogo";
@@ -88,6 +90,9 @@ export default function AccountStatementScreen({ route }) {
     [statement?.movements, statement?.is_flat_plan],
   );
 
+  const [voidFor, setVoidFor] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0); // recarga el estado de cuenta tras anular un pago
+
   useEffect(() => {
     (async () => {
       try {
@@ -114,7 +119,7 @@ export default function AccountStatementScreen({ route }) {
         setLoading(false);
       }
     })();
-  }, [loanId, session.token, session.user.id]);
+  }, [loanId, session.token, session.user.id, reloadKey]);
 
   const onShare = async () => {
     try {
@@ -320,6 +325,18 @@ export default function AccountStatementScreen({ route }) {
                     <Text style={{ color: COLORS.text, fontWeight: "800" }}>Pago recibido</Text>
                     <Text style={{ color: COLORS.primary, fontWeight: "800", fontSize: 16 }}>{money(p.payment_total)}</Text>
                   </View>
+                  {!capturing && canVoidPayment(session, p.payment_date) && (
+                    <Button
+                      compact
+                      mode="text"
+                      icon="close-circle-outline"
+                      textColor={COLORS.danger}
+                      style={{ alignSelf: "flex-start" }}
+                      onPress={() => setVoidFor({ id: p.payment_id, amount: p.payment_total, detail: p.payment_date })}
+                    >
+                      Anular pago
+                    </Button>
+                  )}
                   {installmentDetailRows(p.installments).length > 0 && (
                     <>
                       <Text style={{ color: COLORS.text, fontWeight: "700", marginBottom: 2 }}>Cuotas cubiertas</Text>
@@ -402,6 +419,7 @@ export default function AccountStatementScreen({ route }) {
         }
         onDismiss={() => setShowPayoff(false)}
       />
+      <VoidPaymentDialog payment={voidFor} onDismiss={() => setVoidFor(null)} onDone={() => setReloadKey((k) => k + 1)} />
     </SafeAreaView>
   );
 }
