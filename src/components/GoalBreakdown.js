@@ -12,7 +12,7 @@ import { SPACING } from "../theme/layout";
 export function breakdownLines(b, { period, combined = false } = {}) {
   if (!b) return null;
   const daily = period === "today" || period === "yesterday";
-  const lines = [[daily ? "Cuotas del día" : "Cuotas del período", b.period]];
+  const lines = [[daily ? "Cuotas del día" : period === "month" ? "Cuotas del mes" : "Cuotas del período", b.period]];
   if (combined) lines.push(["Mora + vencido", (b.mora || 0) + (b.expired || 0)]);
   else lines.push(["Mora", b.mora], ["Vencido", b.expired]);
   if (b.advance !== undefined) lines.push(["Adelantado", b.advance]);

@@ -1,7 +1,7 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import { Text, ProgressBar } from "react-native-paper";
-import GoalBreakdown from "./GoalBreakdown";
+import GoalBreakdown, { breakdownLines } from "./GoalBreakdown";
 import { money } from "../utils/format";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
@@ -143,7 +143,9 @@ export default function CollectorCharts({ data, period = "month", periodSummary 
       <View style={styles.card}>
         <Text variant="titleMedium" style={styles.cardTitle}>Meta de cobro del mes</Text>
         <Row label="Cobrado" value={money(m.collected_amount)} color={COLORS.success} />
+        <GoalBreakdown lines={breakdownLines(m.collected_breakdown, { period: "month" })} />
         <Row label="Meta" value={money(m.goal_amount)} />
+        <GoalBreakdown lines={breakdownLines(m.goal_breakdown, { period: "month" })} />
         {eff != null && (
           <>
             <Row label="Avance de la meta" value={`${eff}%`} color={effColor(eff)} />

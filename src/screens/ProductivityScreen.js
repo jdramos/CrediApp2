@@ -20,6 +20,7 @@ import { todayISO } from "../utils/date";
 import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 import { withCode } from "../utils/customerLabel";
+import GoalBreakdown, { breakdownLines } from "../components/GoalBreakdown";
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
@@ -372,6 +373,8 @@ export default function ProductivityScreen() {
             <View style={styles.card}>
               <Text variant="titleMedium" style={styles.cardTitle}>Hoy</Text>
               <Row label="Cobrado hoy" value={`${money(t.collected_amount)} (${t.payments_count} pagos)`} color={COLORS.success} />
+              {/* A qué cuotas fue lo cobrado (empresas con la meta ampliada). */}
+              <GoalBreakdown lines={breakdownLines(t.collected_breakdown, { period: "today" })} />
               {pending.count > 0 && (
                 <Row
                   label="Pagos sin enviar (sin señal)"
@@ -387,6 +390,7 @@ export default function ProductivityScreen() {
             <View style={styles.card}>
               <Text variant="titleMedium" style={styles.cardTitle}>Este mes</Text>
               <Row label="Cobrado" value={money(m.collected_amount)} color={COLORS.success} />
+              <GoalBreakdown lines={breakdownLines(m.collected_breakdown, { period: "month" })} />
               <Row
                 label="Mismo período del mes anterior"
                 value={
@@ -397,6 +401,8 @@ export default function ProductivityScreen() {
                 color={diffPct == null ? undefined : diffPct >= 0 ? COLORS.success : COLORS.danger}
               />
               <Row label="Meta de cobro del mes" value={money(m.goal_amount)} />
+              {/* De qué se compone la meta: cuotas del mes, mora y vencido al abrir el mes. */}
+              <GoalBreakdown lines={breakdownLines(m.goal_breakdown, { period: "month" })} />
               {effectiveness != null && (
                 <>
                   <Row label="Avance de la meta" value={`${effectiveness}%`} />
