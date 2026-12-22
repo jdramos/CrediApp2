@@ -5,7 +5,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { SessionContext } from "../auth/SessionContext";
 import { isNetworkError } from "../api/credimasterClient";
 import { getCustomer, saveCustomerGuarantees } from "../api/customerApi";
-import { getCustomerGuarantees } from "../api/guaranteesApi";
+import { getCustomerGuarantees, createCustomerGuarantee } from "../api/guaranteesApi";
 import { listGuaranteePhotos, uploadGuaranteePhoto } from "../api/guaranteePhotoApi";
 import { enqueue } from "../offline/queue";
 import { persistLocalFile } from "../offline/filePersist";
@@ -62,9 +62,12 @@ export default function GuaranteesPanel({ customerId, onChanged, title = "Garant
   const perms = session?.permissions || [];
   const canSeeGuarantees = perms.includes("garantias.ver");
   const canPhotoGuarantee = perms.includes("garantias.insertar");
-  // Crear una garantía es, en el backend, un PUT del cliente (ver saveCustomerGuarantees),
-  // por eso pide clientes.editar y no garantias.insertar.
-  const canCreateGuarantee = perms.includes("clientes.editar");
+  // Crear una garantía usa el endpoint aditivo POST /api/guarantees/:id
+  // (permiso garantias.insertar): el gestor de cobro puede registrarla sin
+  // poder editar el resto del cliente. Editar o borrar una garantía existente
+  // sí reconcilia la lista por el PUT del cliente, por eso pide clientes.editar.
+  const canCreateGuarantee = perms.includes("garantias.insertar");
+  const canEditGuarantee = perms.includes("clientes.editar");
 
   const [guarantees, setGuarantees] = useState([]);
   const [photos, setPhotos] = useState({}); // { [guaranteeId]: [{ id, url }] }
@@ -195,32 +198,30 @@ export default function GuaranteesPanel({ customerId, onChanged, title = "Garant
     try {
       setSavingGuarantee(true);
       setError("");
-      const fullRes = await getCustomer(session.token, customerId);
-      const fullCustomer = fullRes?.data?.customer;
-      const existing = guarantees.map((g) => ({
-        id: g.id,
-        article: g.article,
-        series: g.series,
-        brand: g.brand,
-        value: g.value,
-      }));
-      const created = {
+      const createdPayload = {
         article: newArticle.trim() || null,
         series: newSeries.trim() || null,
         brand: newBrand.trim() || null,
         value: toNumber(newValue) || null,
         ...guaranteeExtraPayload(newExtra),
       };
-      await saveCustomerGuarantees(session.token, customerId, fullCustomer, [...existing, created]);
+      // Alta aditiva gateada por garantias.insertar (no clientes.editar).
+      // Devuelve la garantía recién creada con su id.
+      const createdRes = await createCustomerGuarantee(session.token, customerId, createdPayload);
+      const createdId = createdRes?.id ?? createdRes?.guarantee?.id ?? null;
 
-      // Las fotos se suben a la garantía recién creada: se busca su id entre las del cliente (la que no estaba
-      // antes). La garantía ya quedó guardada, así que si una foto falla NO se vuelve a crear; se avisa y se
-      // puede subir desde su tarjeta.
+      // Las fotos se suben a la garantía recién creada. Ya quedó guardada, así
+      // que si una foto falla NO se vuelve a crear; se avisa y se puede subir
+      // desde su tarjeta.
       let photoProblem = "";
       if (newPhotos.length && canPhotoGuarantee) {
-        const knownIds = new Set(existing.map((g) => g.id));
-        const fresh = await getCustomerGuarantees(session.token, customerId);
-        const createdGuarantee = (Array.isArray(fresh) ? fresh : []).filter((g) => !knownIds.has(g.id)).sort((a, b) => b.id - a.id)[0];
+        const knownIds = new Set(guarantees.map((g) => g.id));
+        // Preferir el id del backend; si no vino, buscar la nueva en la lista.
+        let createdGuarantee = createdId ? { id: createdId } : null;
+        if (!createdGuarantee) {
+          const fresh = await getCustomerGuarantees(session.token, customerId);
+          createdGuarantee = (Array.isArray(fresh) ? fresh : []).filter((g) => !knownIds.has(g.id)).sort((a, b) => b.id - a.id)[0];
+        }
         if (!createdGuarantee) {
           photoProblem = "No se encontró la garantía recién creada para subirle las fotos.";
         } else {
@@ -395,14 +396,14 @@ export default function GuaranteesPanel({ customerId, onChanged, title = "Garant
                 ) : (
                   <Text style={styles.muted}>Sin fotos todavía.</Text>
                 )}
-                {(canPhotoGuarantee || canCreateGuarantee) && (
+                {(canPhotoGuarantee || canEditGuarantee) && (
                   <View style={styles.actions}>
                     {canPhotoGuarantee && (
                       <Button compact mode="contained" icon="camera-plus-outline" onPress={() => onPhotoGuarantee(g)} disabled={busy !== null}>
                         Agregar foto
                       </Button>
                     )}
-                    {canCreateGuarantee && (
+                    {canEditGuarantee && (
                       <Button compact mode="outlined" icon="pencil-outline" onPress={() => openEditGuarantee(g)} disabled={busy !== null}>
                         Editar
                       </Button>

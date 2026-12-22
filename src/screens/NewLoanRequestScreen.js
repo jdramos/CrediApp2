@@ -7,7 +7,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import DateWheelPicker from "../components/DateWheelPicker";
 import { SessionContext } from "../auth/SessionContext";
-import { searchCustomers, getCustomer, saveCustomerGuarantees, getCustomerInfoUpdate } from "../api/customerApi";
+import { searchCustomers, getCustomer, getCustomerInfoUpdate } from "../api/customerApi";
 import { getAccessibleBranches } from "../api/branchApi";
 import { createLoanRequest, simulateLoan, updateLoanRequest, getLoanDetail, getCustomerActiveLoans, getRenewalQuote } from "../api/loanApi";
 import { summarizeSchedule } from "../utils/loanSimulation";
@@ -15,7 +15,7 @@ import { getLoanCatalogs } from "../api/conamiApi";
 import { getFrecuencies } from "../api/frecuencyApi";
 import { getPromotersByBranch } from "../api/promoterApi";
 import { getCollectorsByBranch } from "../api/collectorApi";
-import { getCustomerGuarantees } from "../api/guaranteesApi";
+import { getCustomerGuarantees, createCustomerGuarantee } from "../api/guaranteesApi";
 import { uploadGuaranteePhoto, listGuaranteePhotos } from "../api/guaranteePhotoApi";
 import { getCustomerChecklist, uploadCustomerDocument } from "../api/customerDocumentApi";
 import { getCurrentEvaluation } from "../api/customerEvaluationApi";
@@ -636,11 +636,6 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     try {
       setSavingGuarantee(true);
       setError("");
-      const fullCustomerRes = await getCustomer(session.token, customer.id);
-      const fullCustomer = fullCustomerRes?.data?.customer;
-      const existingPayload = guarantees.map((g) => ({
-        id: g.id, article: g.article, series: g.series, brand: g.brand, value: g.value,
-      }));
       const newPayload = {
         article: newArticle.trim() || null,
         series: newSeries.trim() || null,
@@ -648,16 +643,23 @@ export default function NewLoanRequestScreen({ route, navigation }) {
         value: toNumber(newValue) || null,
         ...guaranteeExtraPayload(newExtra),
       };
-      await saveCustomerGuarantees(session.token, customer.id, fullCustomer, [...existingPayload, newPayload]);
+      // Alta aditiva gateada por garantias.insertar (no clientes.editar): así el
+      // gestor de cobro puede registrar la garantía al solicitar el crédito sin
+      // poder editar el resto del cliente. Devuelve la garantía recién creada.
+      const createdRes = await createCustomerGuarantee(session.token, customer.id, newPayload);
+      const createdId = createdRes?.id ?? createdRes?.guarantee?.id ?? null;
       const rows = await getCustomerGuarantees(session.token, customer.id);
 
-      // Las fotos se suben a la garantía recién creada (la que no estaba antes).
-      // La garantía ya quedó guardada: si una foto falla NO se vuelve a crear; se
-      // avisa y se puede subir desde su tarjeta con "Agregar foto".
+      // Las fotos se suben a la garantía recién creada. La garantía ya quedó
+      // guardada: si una foto falla NO se vuelve a crear; se avisa y se puede
+      // subir desde su tarjeta con "Agregar foto".
       let photoProblem = "";
       if (newPhotos.length && canPhotoGuarantee) {
         const knownIds = new Set(guarantees.map((g) => g.id));
-        const created = (Array.isArray(rows) ? rows : []).filter((g) => !knownIds.has(g.id)).sort((a, b) => b.id - a.id)[0];
+        // Preferir el id que devolvió el backend; si no vino, caer al diff.
+        const created = createdId
+          ? { id: createdId }
+          : (Array.isArray(rows) ? rows : []).filter((g) => !knownIds.has(g.id)).sort((a, b) => b.id - a.id)[0];
         if (!created) {
           photoProblem = "La garantía se guardó, pero no se encontró para subirle las fotos. Agregalas desde su tarjeta.";
         } else {
