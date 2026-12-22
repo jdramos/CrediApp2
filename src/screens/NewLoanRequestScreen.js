@@ -628,8 +628,9 @@ export default function NewLoanRequestScreen({ route, navigation }) {
     setSelectedGuaranteeIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const canEditCustomer = session?.permissions?.includes("clientes.editar");
   const canPhotoGuarantee = session?.permissions?.includes("garantias.insertar");
+  // El alta aditiva se gatea por garantias.insertar (no clientes.editar), igual que saveGuarantee.
+  const canCreateGuarantee = canPhotoGuarantee;
   const canUploadDocs = session?.permissions?.includes("clientes.documentos.subir");
 
   const saveGuarantee = async () => {
@@ -1991,7 +1992,7 @@ export default function NewLoanRequestScreen({ route, navigation }) {
               />
             )}
 
-            {canEditCustomer && (
+            {canCreateGuarantee && (
               <Button
                 mode="outlined"
                 icon="plus"
