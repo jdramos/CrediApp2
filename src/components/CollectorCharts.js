@@ -1,6 +1,7 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import { Text, ProgressBar } from "react-native-paper";
+import GoalBreakdown from "./GoalBreakdown";
 import { money } from "../utils/format";
 import { COLORS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
@@ -79,6 +80,9 @@ export default function CollectorCharts({ data, period = "month", periodSummary 
   const maxAging = Math.max(1, ...aging.map((a) => a.principal));
   const weekTotal = daily.reduce((s, d) => s + d.amount, 0);
   const eff = m.effectiveness_pct;
+  // Meta ampliada (mora y vencido, con lo cobrado desglosado): el bloque sale del período elegido aun siendo el mes,
+  // para que la meta y el avance sean los de la lista de Supervisión.
+  const ownSummary = !!periodSummary?.goalLines;
   const prev = m.previous_period_amount;
   const diffPct = prev > 0 ? Math.round(((m.collected_amount - prev) / prev) * 100) : null;
 
@@ -110,7 +114,7 @@ export default function CollectorCharts({ data, period = "month", periodSummary 
         <Text style={styles.muted}>Total de la semana: {money(weekTotal)}</Text>
       </View>
 
-      {period !== "month" && periodSummary && (
+      {(period !== "month" || ownSummary) && periodSummary && (
         <View style={styles.card}>
           <Text variant="titleMedium" style={styles.cardTitle}>{periodSummary.title}</Text>
           <Row
@@ -118,7 +122,9 @@ export default function CollectorCharts({ data, period = "month", periodSummary 
             value={money(periodSummary.collected)}
             color={COLORS.success}
           />
+          <GoalBreakdown lines={periodSummary.collectedLines} />
           <Row label="Meta" value={money(periodSummary.goal)} />
+          <GoalBreakdown lines={periodSummary.goalLines} />
           {periodSummary.effectiveness != null && (
             <>
               <Row label="Avance de la meta" value={`${periodSummary.effectiveness}%`} color={effColor(periodSummary.effectiveness)} />
@@ -133,7 +139,7 @@ export default function CollectorCharts({ data, period = "month", periodSummary 
         </View>
       )}
 
-      {period === "month" && (
+      {period === "month" && !ownSummary && (
       <View style={styles.card}>
         <Text variant="titleMedium" style={styles.cardTitle}>Meta de cobro del mes</Text>
         <Row label="Cobrado" value={money(m.collected_amount)} color={COLORS.success} />

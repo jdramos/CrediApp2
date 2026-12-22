@@ -9,6 +9,7 @@ import { SessionContext } from "../auth/SessionContext";
 import { getTeamProductivity } from "../api/collectionsApi";
 import { getMissingWorkdayToday } from "../api/trackingApi";
 import OfflineNotice from "../components/OfflineNotice";
+import GoalBreakdown, { breakdownLines } from "../components/GoalBreakdown";
 import { cachedFetch } from "../offline/cache";
 import { money } from "../utils/format";
 import { COLORS, GRADIENTS } from "../theme/colors";
@@ -433,6 +434,8 @@ export default function TeamProductivityScreen() {
                   payments_count: r.payments_count,
                   goal_amount: r.goal_amount,
                   effectiveness_pct: r.effectiveness_pct,
+                  goal_breakdown: r.goal_breakdown || null,
+                  collected_breakdown: r.collected_breakdown || null,
                 },
               })
             }
@@ -448,10 +451,14 @@ export default function TeamProductivityScreen() {
 
             <Row label={`Total cartera (${plural(r.customers_count ?? r.loans_count, r.customers_count != null ? "cliente" : "crédito")})`} value={money(portfolioOf(r))} />
             <Row label={`Cobrado (${plural(r.payments_count, "pago")})`} value={money(r.collected_amount)} color={COLORS.success} />
+            {/* A qué cuotas fue lo cobrado (empresas con la meta ampliada). */}
+            <GoalBreakdown lines={breakdownLines(r.collected_breakdown, { period, combined: view === "combined" })} />
             <Row
               label={r.effectiveness_pct != null ? `Meta (${r.effectiveness_pct}% de avance)` : "Meta"}
               value={money(r.goal_amount)}
             />
+            {/* De qué se compone la meta: cuotas del período, mora y vencido. */}
+            <GoalBreakdown lines={breakdownLines(r.goal_breakdown, { period, combined: view === "combined" })} />
             {r.effectiveness_pct != null && (
               <>
                 {/* Contenedor de alto fijo: en la web la barra empujaba las filas de abajo fuera de la tarjeta. */}

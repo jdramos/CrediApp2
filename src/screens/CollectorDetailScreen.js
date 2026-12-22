@@ -7,6 +7,7 @@ import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/nativ
 import { SessionContext } from "../auth/SessionContext";
 import { getTeamCollectorDetail, getCollectorProductivity } from "../api/collectionsApi";
 import CollectorCharts from "../components/CollectorCharts";
+import { breakdownLines } from "../components/GoalBreakdown";
 import { money } from "../utils/format";
 import { resultLabel } from "../utils/collectionsCatalog";
 import { COLORS, GRADIENTS } from "../theme/colors";
@@ -204,6 +205,9 @@ export default function CollectorDetailScreen() {
                         payments: params.summary.payments_count ?? null,
                         goal: params.summary.goal_amount || 0,
                         effectiveness: params.summary.effectiveness_pct ?? null,
+                        // Meta ampliada (mora y vencido) y a qué cuotas fue lo cobrado; null en las demás empresas.
+                        goalLines: breakdownLines(params.summary.goal_breakdown, { period: params.period, combined: params.view === "combined" }),
+                        collectedLines: breakdownLines(params.summary.collected_breakdown, { period: params.period, combined: params.view === "combined" }),
                       }
                     : null
                 }
