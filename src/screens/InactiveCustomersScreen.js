@@ -1,7 +1,7 @@
 import React, { useCallback, useContext, useMemo, useState } from "react";
-import { View, StyleSheet, FlatList, Pressable, Linking, RefreshControl } from "react-native";
+import { View, StyleSheet, FlatList, Pressable, Linking, RefreshControl, Modal, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Text, TextInput, Chip, ActivityIndicator } from "react-native-paper";
+import { Text, TextInput, Chip, ActivityIndicator, Button } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { SessionContext } from "../auth/SessionContext";
@@ -35,7 +35,34 @@ const styles = StyleSheet.create({
   phone: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
   assignedBadge: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
   assignedText: { color: COLORS.primary, fontWeight: "700", fontSize: 12 },
+  addressRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.5)", justifyContent: "flex-end" },
+  modalSheet: {
+    backgroundColor: COLORS.card,
+    borderTopLeftRadius: RADIUS.lg,
+    borderTopRightRadius: RADIUS.lg,
+    maxHeight: "88%",
+    padding: SPACING.lg,
+  },
+  section: { marginTop: SPACING.md, fontWeight: "800", color: COLORS.text },
+  line: { flexDirection: "row", justifyContent: "space-between", gap: SPACING.md, paddingVertical: 3 },
+  lineLabel: { color: COLORS.muted, fontSize: 13, flexShrink: 0 },
+  lineValue: { color: COLORS.text, fontSize: 13, fontWeight: "600", flex: 1, textAlign: "right" },
 });
+
+const STATUS_LABEL = { CANCELLED: "Cancelado", PAID: "Pagado", WRITTEN_OFF: "Saneado", CLOSED: "Cerrado" };
+
+function Line({ label, value }) {
+  if (value === null || value === undefined || value === "") return null;
+  return (
+    <View style={styles.line}>
+      <Text style={styles.lineLabel}>{label}</Text>
+      <Text style={styles.lineValue} selectable>{String(value)}</Text>
+    </View>
+  );
+}
+
+const addressOf = (r) => r.home_address || r.business_address || "";
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -55,6 +82,7 @@ export default function InactiveCustomersScreen() {
   const [cachedAt, setCachedAt] = useState(null);
   const [onlyEligible, setOnlyEligible] = useState(true);
   const [query, setQuery] = useState("");
+  const [detail, setDetail] = useState(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -92,8 +120,7 @@ export default function InactiveCustomersScreen() {
   const renderItem = ({ item: r }) => (
     <Pressable
       style={styles.card}
-      disabled={!canOpenCustomer}
-      onPress={() => navigation.navigate("Clientes", { screen: "CustomerDetail", params: { customerId: r.customer_id } })}
+      onPress={() => setDetail(r)}
     >
       <Text style={styles.name} numberOfLines={2}>{withCode(r.customer_name, r.customer_code)}</Text>
       {Number(r.responsible_user_id) === Number(userId) && (
@@ -102,6 +129,12 @@ export default function InactiveCustomersScreen() {
           <Text style={styles.assignedText}>Asignado a mí</Text>
         </View>
       )}
+      {addressOf(r) ? (
+        <View style={styles.addressRow}>
+          <MaterialCommunityIcons name="map-marker-outline" size={15} color={COLORS.muted} style={{ marginTop: 1 }} />
+          <Text style={[styles.sub, { flex: 1 }]} numberOfLines={2}>{addressOf(r)}</Text>
+        </View>
+      ) : null}
       <Text style={styles.sub}>
         {r.days_inactive != null ? `Inactivo hace ${r.days_inactive} día${r.days_inactive === 1 ? "" : "s"}` : "Inactivo"}
         {r.last_end_date ? ` · terminó el ${ymdToDmy(r.last_end_date)}` : ""}
@@ -160,6 +193,67 @@ export default function InactiveCustomersScreen() {
           }
         />
       )}
+      <Modal visible={!!detail} transparent animationType="slide" onRequestClose={() => setDetail(null)}>
+        <Pressable style={styles.modalBackdrop} onPress={() => setDetail(null)}>
+          <Pressable style={styles.modalSheet} onPress={() => {}}>
+            {detail ? (
+              <ScrollView>
+                <Text variant="titleMedium" style={styles.name}>{withCode(detail.customer_name, detail.customer_code)}</Text>
+                <Text style={{ color: detail.eligible ? COLORS.success : COLORS.warning, fontWeight: "700", fontSize: 12 }}>
+                  {detail.eligible ? "Apto para nuevo crédito" : "No apto"}
+                  {!detail.eligible && detail.eligibility_reasons?.length ? ` · ${[].concat(detail.eligibility_reasons).join(", ")}` : ""}
+                </Text>
+
+                <Text style={styles.section}>Cliente</Text>
+                <Line label="Cédula" value={detail.identification} />
+                <Line label="Celular" value={detail.cellphone} />
+                <Line label="Teléfono" value={detail.telephone} />
+                <Line label="Tel. del negocio" value={detail.business_telephone} />
+                <Line label="Dirección" value={detail.home_address} />
+                <Line label="Negocio" value={detail.business_name} />
+                <Line label="Dirección del negocio" value={detail.business_address} />
+                <Line label="Sucursal" value={detail.branch_name} />
+                <Line label="Promotor" value={detail.promoter_name} />
+                <Line label="Gestor" value={detail.collector_name} />
+                <Line label="Responsable del seguimiento" value={detail.responsible_name} />
+
+                <Text style={styles.section}>Último crédito</Text>
+                <Line label="Crédito" value={detail.last_loan_code} />
+                <Line label="Monto" value={money(detail.last_amount)} />
+                <Line label="Estado" value={STATUS_LABEL[detail.last_loan_status] || detail.last_loan_status} />
+                <Line label="Desembolsado" value={detail.last_disbursement_date ? ymdToDmy(detail.last_disbursement_date) : null} />
+                <Line label="Terminó" value={detail.last_end_date ? ymdToDmy(detail.last_end_date) : null} />
+                <Line label="Inactivo hace" value={detail.days_inactive != null ? `${detail.days_inactive} día${detail.days_inactive === 1 ? "" : "s"}` : null} />
+                <Line label="Atraso máximo" value={detail.last_max_days_late != null ? `${detail.last_max_days_late} día${detail.last_max_days_late === 1 ? "" : "s"}` : null} />
+                <Line label="Pagos a tiempo" value={detail.last_on_time_pct != null ? `${Math.round(Number(detail.last_on_time_pct))}%` : null} />
+                <Line label="Créditos anteriores" value={detail.loans_count} />
+
+                <View style={{ flexDirection: "row", gap: SPACING.sm, marginTop: SPACING.lg }}>
+                  {(detail.phone) ? (
+                    <Button mode="outlined" icon="phone" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${detail.phone}`).catch(() => {})}>
+                      Llamar
+                    </Button>
+                  ) : null}
+                  {canOpenCustomer ? (
+                    <Button
+                      mode="contained"
+                      style={{ flex: 1 }}
+                      onPress={() => {
+                        const id = detail.customer_id;
+                        setDetail(null);
+                        navigation.navigate("Clientes", { screen: "CustomerDetail", params: { customerId: id } });
+                      }}
+                    >
+                      Ver ficha
+                    </Button>
+                  ) : null}
+                </View>
+                <Button onPress={() => setDetail(null)} style={{ marginTop: SPACING.xs }}>Cerrar</Button>
+              </ScrollView>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
