@@ -50,7 +50,7 @@ export default function SupportEntryScreen() {
   useEffect(() => {
     let alive = true;
     supportListTenants(token)
-      .then((rows) => alive && setTenants(rows.filter((t) => t.status === "ACTIVE" || t.status === undefined)))
+      .then((rows) => alive && setTenants(rows))
       .catch((e) => alive && (fail(e, "No se pudo cargar las empresas"), setTenants([])));
     return () => {
       alive = false;
@@ -101,7 +101,7 @@ export default function SupportEntryScreen() {
             <TextInput label="Buscar empresa" value={query} onChangeText={setQuery} mode="outlined" autoCapitalize="none" />
             {tenants === null ? <ActivityIndicator style={{ marginTop: SPACING.lg }} /> : null}
             {filtered.map((t) => (
-              <Choice key={t.id} title={tenantName(t)} subtitle={t.tenant_code} onPress={() => pickTenant(t)} />
+              <Choice key={t.id} title={tenantName(t)} subtitle={`${t.tenant_code}${t.status && t.status !== "ACTIVE" ? ` · ${t.status}` : ""}`} onPress={() => pickTenant(t)} />
             ))}
           </>
         ) : (
