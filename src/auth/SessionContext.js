@@ -7,6 +7,7 @@ import { registerPushToken, unregisterPushToken } from "../api/pushApi";
 import { registerForPushNotificationsAsync } from "../notifications/pushNotifications";
 import { cancelReminders } from "../notifications/reminders";
 import { clearCache } from "../offline/cache";
+import { supportEndSession } from "../api/supportApi";
 import { resetTracking, setTrackingSessionGetter } from "../tracking/tracker";
 import { queueCount, setQueueOwner } from "../offline/queue";
 import { flushQueue } from "../offline/syncManager";
@@ -27,6 +28,9 @@ export const SessionContext = createContext(null);
 export function SessionProvider({ children }) {
   const [loadingBoot, setLoadingBoot] = useState(true);
   const [session, setSession] = useState(null); // { token, user, permissions, tenant }
+  // Superadmin que entró con su cuenta (solo en memoria): elige empresa, nivel y usuario para
+  // abrir una sesión de soporte. { token, full_name, username }.
+  const [supportAdmin, setSupportAdmin] = useState(null);
   // Fotos desde la galería solo con el permiso (utils/imagePicker.js).
   useEffect(() => {
     setGalleryAllowed(!!session?.permissions?.includes(GALLERY_PERMISSION));
@@ -60,10 +64,11 @@ export function SessionProvider({ children }) {
   sessionRef.current = session;
   // Dueño de la cola de pendientes (offline/queue.js): se fija al renderizar, antes de que ninguna
   // pantalla encole o lea, para que cada pendiente quede a nombre de quien lo creó.
-  setQueueOwner(session?.user?.id ?? null);
+  // En una sesión de soporte no hay dueño: nunca se ve ni se envía lo pendiente del usuario real.
+  setQueueOwner(session?.support ? null : session?.user?.id ?? null);
   useEffect(() => {
     setTrackingSessionGetter(() =>
-      sessionRef.current
+      sessionRef.current && !sessionRef.current.support
         ? { token: sessionRef.current.token, userId: sessionRef.current.user?.id ?? null }
         : null,
     );
@@ -141,13 +146,16 @@ export function SessionProvider({ children }) {
         must_change_password: res.must_change_password === true,
       },
       tenant: res.tenant,
+      // Sesión de soporte (nivel, vencimiento, con qué usuario entró): la app muestra el aviso fijo.
+      ...(res.support ? { support: res.support } : {}),
     };
 
     setSession(newSession);
     await saveSession(newSession);
 
     // Con la contraseña temporal el registro de push espera al cambio (completePasswordChange).
-    if (!newSession.user.must_change_password) registerPush(newSession.token);
+    // El soporte no registra el teléfono para las notificaciones del usuario.
+    if (!newSession.user.must_change_password && !newSession.support) registerPush(newSession.token);
 
     return newSession;
   };
@@ -185,14 +193,32 @@ export function SessionProvider({ children }) {
       tenant_code,
       trusted_device_token: (await getTrustedDeviceToken(username)) || undefined,
     });
-    return finishLogin(res);
+    return routeLogin(res);
   };
 
   const signInWithMfa = async ({ username, mfa_token, code, remember_device }) => {
     const res = await credimasterMfaVerify({ mfa_token, code: (code ?? "").trim(), remember_device });
     if (res?.trusted_device_token) await saveTrustedDeviceToken(username, res.trusted_device_token);
+    return routeLogin(res);
+  };
+
+  // La cuenta de un superadmin (dueño de la plataforma) no abre una empresa: pasa a la entrada de soporte.
+  const routeLogin = async (res) => {
+    if (res?.type === "SUPERADMIN" && res.token) {
+      setSupportAdmin({ token: res.token, full_name: res.full_name, username: res.username });
+      return null;
+    }
     return finishLogin(res);
   };
+
+  // Abre la empresa con la respuesta de la sesión de soporte (mismo formato que un login).
+  const enterSupportSession = async (res) => {
+    const entered = await finishLogin(res);
+    setSupportAdmin(null);
+    return entered;
+  };
+
+  const leaveSupportAdmin = () => setSupportAdmin(null);
 
   // `force` salta la advertencia de pendientes (la usa el propio botón de
   // "Cerrar sesión de todas formas" y el logout forzado por 401). `silent`
@@ -236,12 +262,15 @@ export function SessionProvider({ children }) {
     await resetTracking();
 
     const token = session?.token;
+    const wasSupport = !!session?.support;
+    // Terminar el soporte avisa al servidor (cierra la sesión de soporte), sin esperar su respuesta.
+    if (wasSupport && token) supportEndSession(token).catch(() => {});
     setSession(null);
     await clearSession();
     await cancelReminders();
     await clearCache();
 
-    if (token && !silent) {
+    if (token && !silent && !wasSupport) {
       registerForPushNotificationsAsync()
         .then((deviceToken) => {
           if (deviceToken) return unregisterPushToken(token, deviceToken);
@@ -267,12 +296,15 @@ export function SessionProvider({ children }) {
       setSession,
       signIn,
       signInWithMfa,
+      supportAdmin,
+      enterSupportSession,
+      leaveSupportAdmin,
       signOut,
       hasPerm,
       passwordChangeRequired,
       completePasswordChange,
     }),
-    [loadingBoot, session]
+    [loadingBoot, session, supportAdmin]
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

@@ -66,7 +66,8 @@ const COPY = {
 // que se conoce.
 export default function LocationGate() {
   const { session, setSession, signOut } = useContext(SessionContext);
-  const exempt = !!session?.user?.location_exempt;
+  // El soporte no está en la ruta del usuario: no se le exige ubicación.
+  const exempt = !!session?.user?.location_exempt || !!session?.support;
   const { state, detail, refresh, requestPermission, enableServices } = useLocationAccess({ enabled: !exempt });
   const [busy, setBusy] = useState(false);
 
@@ -75,7 +76,7 @@ export default function LocationGate() {
   const token = session?.token;
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!token || session?.support) return undefined;
     let alive = true;
     const sync = async () => {
       try {

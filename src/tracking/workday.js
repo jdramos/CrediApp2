@@ -31,6 +31,8 @@ export const CONSENT_TEXT =
 // de antes del cambio no lo trae y no queda sujeta a la regla hasta que vuelva
 // a iniciar sesión.
 export function workdayRequired(session) {
+  // El soporte (entrada como otro usuario) no inicia jornada ni registra ruta a nombre de nadie.
+  if (session?.support) return false;
   return (
     REQUIRE_WORKDAY &&
     (!!session?.user?.collector_id || !!session?.permissions?.includes("especial.creditos.entregar"))

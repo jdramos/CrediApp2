@@ -22,6 +22,7 @@ import GlobalSearchScreen from "../screens/GlobalSearchScreen";
 import AppTabs from "./AppTabs";
 import LocationGate from "../components/LocationGate";
 import ScheduleGate from "../components/ScheduleGate";
+import SupportBanner from "../components/SupportBanner";
 import { ActivityIndicator } from "react-native-paper";
 import { View } from "react-native";
 import { COLORS } from "../theme/colors";
@@ -96,7 +97,9 @@ export default function AppNavigator() {
     {/* Sin ubicación activa no se puede operar: bloquea toda la app (no el login). */}
     {fullApp ? <LocationGate /> : null}
     {/* Fuera del horario de uso de la app (lo define la oficina): solo pendientes y cierre del día. */}
-    {fullApp ? <ScheduleGate routeName={routeName} onOpenRoute={(name) => navigationRef.isReady() && navigationRef.navigate(name)} /> : null}
+    {/* Sesión de soporte (superadmin dentro de una empresa): aviso fijo con «Terminar». */}
+    {fullApp ? <SupportBanner /> : null}
+    {fullApp && !session?.support ? <ScheduleGate routeName={routeName} onOpenRoute={(name) => navigationRef.isReady() && navigationRef.navigate(name)} /> : null}
     </>
   );
 }

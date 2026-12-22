@@ -9,6 +9,7 @@ import { loadRememberedUser, saveRememberedUser } from "../storage/session";
 import { isNetworkError } from "../api/credimasterClient";
 import { isConnected } from "../offline/network";
 import KeyboardAwareScroll from "../components/KeyboardAwareScroll";
+import SupportEntryScreen from "./SupportEntryScreen";
 import { COLORS, GRADIENTS } from "../theme/colors";
 import { RADIUS, SHADOW, SPACING } from "../theme/layout";
 
@@ -56,7 +57,7 @@ const NO_INTERNET = "No hay conexión a internet. Active los datos móviles o co
 const NO_SERVER = "No se pudo comunicar con el servidor. La señal es muy débil o no hay internet. Revise su conexión e intente de nuevo.";
 
 export default function LoginScreen() {
-  const { signIn, signInWithMfa } = useContext(SessionContext);
+  const { signIn, signInWithMfa, supportAdmin } = useContext(SessionContext);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -154,6 +155,9 @@ export default function LoginScreen() {
   };
 
   const canSubmit = username.trim().length > 0 && password.trim().length > 0;
+
+  // Cuenta de superadmin (ya con su 2FA): elige empresa y usuario para la sesión de soporte.
+  if (supportAdmin) return <SupportEntryScreen />;
 
   return (
     <LinearGradient colors={GRADIENTS.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.flex}>
